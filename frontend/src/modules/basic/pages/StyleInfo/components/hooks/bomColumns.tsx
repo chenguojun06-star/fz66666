@@ -31,6 +31,8 @@ interface UseBomColumnsProps {
   setMaterialTab: (v: 'select' | 'create') => void;
   setMaterialTargetRowId: (v: string) => void;
   onApplyPickup?: (record: StyleBom) => void;
+  /** D-922：库存不足/无库存时跳转到该款式的样衣采购节点 */
+  onGoPurchase?: (record: StyleBom) => void;
   activeSizes?: string[];
 }
 
@@ -56,6 +58,7 @@ export function useBomColumns({
   setMaterialTab,
   setMaterialTargetRowId,
   onApplyPickup,
+  onGoPurchase,
   activeSizes = [],
 }: UseBomColumnsProps) {
   const editorCtx: BomEditorContext = {
@@ -79,6 +82,7 @@ export function useBomColumns({
     setMaterialTab,
     setMaterialTargetRowId,
     onApplyPickup,
+    onGoPurchase,
     activeSizes,
   };
   const editors = useBomEditorHelpers(editorCtx);

@@ -156,7 +156,14 @@ public class MaterialPickingOrchestrator {
     }
 
     /**
-     * D-920：按「订单归属 + 物料编码（+颜色/尺码）」反查该笔领料对应的采购单。
+     * D-920 / D-922：按归属锚点 + 物料编码（+颜色/尺码）反查该笔领料对应的采购单。
+     *
+     * <p>锚点优先级：orderId → orderNo → patternProductionId → styleNo。
+     * 大货领料带订单号，样衣领料只带款号（BOM 页直接领取），
+     * 原来只认订单号 → 样衣的领取永远关联不上样衣采购单，usedQuantity 恒 0。
+     *
+     * <p>按款号兜底时必须用 sourceType 区分「样衣采购 / 大货采购」，否则同一款号下
+     * 两种来源的采购单会互相命中，造成歧义。
      *
      * <p>只在**能唯一确定**时返回，任何歧义（多张采购单、多物料指向不同采购单）一律返回 null，
      * 宁可不断言关联，也不把领料量记到错的采购单上。
@@ -167,10 +174,14 @@ public class MaterialPickingOrchestrator {
         if (items == null || items.isEmpty()) {
             return null;
         }
-        boolean hasOrder = StringUtils.hasText(picking.getOrderId()) || StringUtils.hasText(picking.getOrderNo());
-        if (!hasOrder) {
+        boolean byOrderId = StringUtils.hasText(picking.getOrderId());
+        boolean byOrderNo = !byOrderId && StringUtils.hasText(picking.getOrderNo());
+        boolean byPattern = !byOrderId && !byOrderNo && StringUtils.hasText(picking.getPatternProductionId());
+        boolean byStyleNo = !byOrderId && !byOrderNo && !byPattern && StringUtils.hasText(picking.getStyleNo());
+        if (!byOrderId && !byOrderNo && !byPattern && !byStyleNo) {
             return null;
         }
+        boolean sample = "SAMPLE".equalsIgnoreCase(picking.getUsageType());
         java.util.Set<String> candidates = new java.util.LinkedHashSet<>();
         for (MaterialPickingItem item : items) {
             if (!StringUtils.hasText(item.getMaterialCode())) {
@@ -182,10 +193,20 @@ public class MaterialPickingOrchestrator {
                     .notIn(MaterialPurchase::getStatus,
                             com.fashion.supplychain.common.constant.MaterialConstants.STATUS_COMPLETED,
                             com.fashion.supplychain.common.constant.MaterialConstants.STATUS_CANCELLED);
-            if (StringUtils.hasText(picking.getOrderId())) {
+            if (byOrderId) {
                 q.eq(MaterialPurchase::getOrderId, picking.getOrderId());
-            } else {
+            } else if (byOrderNo) {
                 q.eq(MaterialPurchase::getOrderNo, picking.getOrderNo());
+            } else if (byPattern) {
+                q.eq(MaterialPurchase::getPatternProductionId, picking.getPatternProductionId());
+            } else {
+                // 按款号兜底：必须用来源区分样衣/大货，否则同款两种采购单会互相污染
+                q.eq(MaterialPurchase::getStyleNo, picking.getStyleNo());
+                if (sample) {
+                    q.eq(MaterialPurchase::getSourceType, "sample");
+                } else {
+                    q.ne(MaterialPurchase::getSourceType, "sample");
+                }
             }
             if (StringUtils.hasText(item.getColor())) {
                 q.eq(MaterialPurchase::getColor, item.getColor());
@@ -199,8 +220,9 @@ public class MaterialPickingOrchestrator {
                 continue;
             }
             if (matched.size() > 1) {
-                log.warn("[Picking] 采购单关联存在歧义，跳过自动关联: materialCode={}, orderId={}, orderNo={}, 命中={}",
-                        item.getMaterialCode(), picking.getOrderId(), picking.getOrderNo(), matched.size());
+                log.warn("[Picking] 采购单关联存在歧义，跳过自动关联: materialCode={}, orderId={}, orderNo={}, patternId={}, styleNo={}, 命中={}",
+                        item.getMaterialCode(), picking.getOrderId(), picking.getOrderNo(),
+                        picking.getPatternProductionId(), picking.getStyleNo(), matched.size());
                 return null;
             }
             candidates.add(matched.get(0).getId());

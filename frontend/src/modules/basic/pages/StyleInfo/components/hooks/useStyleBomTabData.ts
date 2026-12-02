@@ -1,6 +1,7 @@
 import { App, Form } from 'antd';
 import type { FormInstance } from 'antd/es/form';
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { StyleBom, TemplateLibrary } from '@/types/style';
 import api from '@/utils/api';
 import { isSupervisorOrAboveUser, useUser } from '@/utils/AuthContext';
@@ -121,6 +122,7 @@ export const useStyleBomTabData = ({
 }: UseStyleBomTabDataOptions): UseStyleBomTabDataResult => {
   const { user } = useUser();
   const { message } = App.useApp();
+  const navigate = useNavigate();
   const [editingKey, setEditingKey] = useState('');
   const [tableEditable, setTableEditable] = useState(false);
   const [form] = Form.useForm();
@@ -353,6 +355,16 @@ export const useStyleBomTabData = ({
     }
   }, [buildSizeSpecMap, buildSizeUsageMap, enterTableEdit, fetchBom, locked, message, setLoading, styleId]);
 
+  // D-922：库存不足时跳到该款式的样衣采购节点（/production/material/:styleNo）
+  const handleGoSamplePurchase = useCallback(() => {
+    const no = String(currentStyleNo || '').trim();
+    if (!no) {
+      message.warning('缺少款号，无法跳转采购');
+      return;
+    }
+    navigate(`/production/material/${encodeURIComponent(no)}`);
+  }, [currentStyleNo, message, navigate]);
+
   // 列定义
   const columns = useBomColumns({
     locked,
@@ -376,6 +388,7 @@ export const useStyleBomTabData = ({
     setMaterialTab,
     setMaterialTargetRowId,
     onApplyPickup: onApplyPickup,
+    onGoPurchase: handleGoSamplePurchase,
     activeSizes,
   });
 

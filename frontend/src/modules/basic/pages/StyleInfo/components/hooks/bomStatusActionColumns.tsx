@@ -14,8 +14,9 @@ import { getStockStatusConfig, type BomColumnsContext } from './bomColumnsHelper
 const StockStatusCell: React.FC<{
   record: StyleBom;
   onApplyPickup?: (record: StyleBom) => void;
+  onGoPurchase?: (record: StyleBom) => void;
   disabled: boolean;
-}> = ({ record, onApplyPickup, disabled }) => {
+}> = ({ record, onApplyPickup, onGoPurchase, disabled }) => {
   const status = record.stockStatus;
   if (!status) {
     return <Tag color="default">未检查</Tag>;
@@ -44,11 +45,29 @@ const StockStatusCell: React.FC<{
     );
   }
 
+  // D-922：库存不足/无库存时给「去采购」出口。
+  // 原来这里只显示一个红/橙色标签，用户不知道该去哪把料补上。
+  // 只对「库存不足 / 无库存」出按钮：未填用量（no_usage）该先去补用量，不是去采购。
+  const needPurchase = (status === 'insufficient' || status === 'none') && !!onGoPurchase && !disabled;
+
   return (
     <Space direction="vertical" size={2} style={{ lineHeight: 1.4 }}>
       <Tag color={config.color} style={{ margin: 0 }}>{config.text}</Tag>
       {stockText && (
         <span className="u-fs-12px" style={{ color: 'var(--color-text-secondary)' }}>{stockText}</span>
+      )}
+      {needPurchase && (
+        <Tooltip title="跳转到该款式的样衣采购，先采购入库再来领取">
+          <Button
+            type="link"
+            size="small"
+            danger={status === 'none'}
+            style={{ padding: 0, height: 'auto', fontSize: '13px', fontWeight: 500 }}
+            onClick={() => onGoPurchase!(record)}
+          >
+            去采购
+          </Button>
+        </Tooltip>
       )}
     </Space>
   );
@@ -70,6 +89,7 @@ export const buildStatusActionColumns = (ctx: BomColumnsContext) => {
     cancel,
     edit,
     onApplyPickup,
+    onGoPurchase,
     modal,
   } = ctx;
 
@@ -82,7 +102,7 @@ export const buildStatusActionColumns = (ctx: BomColumnsContext) => {
       dataIndex: 'stockStatus',
       width: 130,
       render: (_: unknown, record: StyleBom) => (
-        <StockStatusCell record={record} onApplyPickup={onApplyPickup} disabled={pickupDisabled} />
+        <StockStatusCell record={record} onApplyPickup={onApplyPickup} onGoPurchase={onGoPurchase} disabled={pickupDisabled} />
       ),
     },
     {
