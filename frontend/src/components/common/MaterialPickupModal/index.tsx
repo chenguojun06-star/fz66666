@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Modal, Form, InputNumber, Input, Descriptions, Tag, App } from 'antd';
+import { Modal, Form, InputNumber, Input, Descriptions, Tag, App, Alert, Button } from 'antd';
 import api from '@/utils/api';
 import { useUser } from '@/utils/AuthContext';
 
@@ -42,6 +42,11 @@ export interface MaterialPickupModalProps {
   orderNo?: string;
   /** 工厂类型：INTERNAL / EXTERNAL */
   factoryType?: string;
+  /**
+   * D-921：仓库无库存时的「去面辅料采购」跳转。
+   * 不传则不渲染该按钮（例如调用方本身就在采购页，跳转没有意义）。
+   */
+  onGoPurchase?: () => void;
   onCancel: () => void;
   onSuccess?: () => void;
 }
@@ -66,6 +71,7 @@ const MaterialPickupModal: React.FC<MaterialPickupModalProps> = ({
   orderId,
   orderNo,
   factoryType,
+  onGoPurchase,
   onCancel,
   onSuccess,
 }) => {
@@ -137,7 +143,13 @@ const MaterialPickupModal: React.FC<MaterialPickupModalProps> = ({
       onCancel();
     } catch (error: unknown) {
       if (error instanceof Error && error.message.includes('validateFields')) return;
-      message.error(`领取失败：${error instanceof Error ? error.message : '请求错误'}`);
+      const raw = error instanceof Error ? error.message : '请求错误';
+      // D-921：后端库存不足是原子扣减失败（整体回滚），这里翻译成用户能执行的下一步
+      if (raw.includes('库存不足') || raw.includes('库存记录不存在') || raw.includes('未找到对应的库存记录')) {
+        message.error('仓库库存不足，无法领取。请先完成面辅料采购入库后再领取。');
+      } else {
+        message.error(`领取失败：${raw}`);
+      }
     } finally {
       setLoading(false);
     }
@@ -154,6 +166,7 @@ const MaterialPickupModal: React.FC<MaterialPickupModalProps> = ({
       confirmLoading={loading}
       okText="确认领取"
       cancelText="取消"
+      okButtonProps={{ disabled: maxQty != null && maxQty <= 0 }}
       width={460}
       destroyOnClose
     >
@@ -174,6 +187,25 @@ const MaterialPickupModal: React.FC<MaterialPickupModalProps> = ({
         </Descriptions.Item>
       </Descriptions>
 
+      {/* D-921：仓库无库存时明确拦下来，并给出去采购的出口。
+          原来只弹一句"领取数量不能超过可用库存 0"，用户不知道下一步该干什么。 */}
+      {maxQty != null && maxQty <= 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="仓库暂无可用库存，无法领取"
+          description="需先完成面辅料采购入库，库存到账后再来领取。"
+          action={
+            onGoPurchase ? (
+              <Button size="small" type="primary" ghost onClick={onGoPurchase}>
+                去面辅料采购
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+
       <Form form={form} layout="vertical">
         <Form.Item
           name="quantity"
@@ -187,6 +219,7 @@ const MaterialPickupModal: React.FC<MaterialPickupModalProps> = ({
             precision={2}
             style={{ width: '100%' }}
             addonAfter={record.unit || ''}
+            disabled={maxQty != null && maxQty <= 0}
           />
         </Form.Item>
         <Form.Item name="remark" label="备注（可选）">

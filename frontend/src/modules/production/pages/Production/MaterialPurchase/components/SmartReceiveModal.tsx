@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button, Tag, Tooltip, Divider, Empty, Space, Drawer } from 'antd';
 import { ShopOutlined, SendOutlined, ExclamationCircleOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
 import ResizableTable from '@/components/common/ResizableTable';
 import PageStatCards, { StatCard } from '@/components/common/PageStatCards';
 import InoutRecommendBanner from './InoutRecommendBanner';
@@ -12,6 +13,7 @@ import { useSmartReceiveColumns } from './hooks/useSmartReceiveColumns';
 const SmartReceiveModal: React.FC<SmartReceiveModalProps> = ({
   open, orderNo, onCancel, onSuccess, isSupervisorOrAbove, userId, userName,
 }) => {
+  const navigate = useNavigate();
   const { loading, materials, pickingRecords, pendingCount, loadPreview, updatePickQty } = useSmartReceiveData(orderNo, open);
   const { actionLoading, handleWarehousePick, handlePurchaseOnly, handleCancelPicking, handleBatchPurchaseAll, handleForcePurchaseAll, handleSmartReceiveAll } = useSmartReceiveActions(loadPreview, onSuccess, userId as any, userName);
   const { materialColumns, pickingColumns } = useSmartReceiveColumns({ actionLoading, isSupervisorOrAbove, updatePickQty, handleWarehousePick, handlePurchaseOnly, handleCancelPicking });
@@ -21,6 +23,12 @@ const SmartReceiveModal: React.FC<SmartReceiveModalProps> = ({
   const partialStockCount = pendingMaterials.filter((m) => m.availableStock > 0 && m.availableStock < m.requiredQty).length;
   const fullStockCount = pendingMaterials.filter((m) => m.availableStock >= m.requiredQty).length;
   const activePickings = pickingRecords.filter((p) => p.status !== 'cancelled');
+
+  // D-921：缺货 → 跳转到该订单的面辅料采购节点（物料采购页按订单号过滤）
+  const goToPurchase = () => {
+    onCancel();
+    navigate(`/production/material?orderNo=${encodeURIComponent(orderNo || '')}`);
+  };
 
   const stockStatusText = pendingMaterials.length === 0
     ? '全部已处理'
@@ -45,6 +53,11 @@ const SmartReceiveModal: React.FC<SmartReceiveModalProps> = ({
       footer={
         <div className="u-d-flex u-jc-end u-gap-8">
           <Button onClick={onCancel}>关闭</Button>
+          {noStockCount > 0 && (
+            <Button icon={<ShopOutlined />} onClick={goToPurchase}>
+              去面辅料采购
+            </Button>
+          )}
           <Button icon={<SendOutlined />} loading={actionLoading._batchPurchase} disabled={pendingMaterials.filter((m) => m.availableStock <= 0).length === 0} onClick={() => handleBatchPurchaseAll(materials)} style={{ borderColor: 'var(--color-primary)', color: 'var(--color-primary)' }}>一键采购全部{noStockCount > 0 ? `（${noStockCount}项）` : ''}</Button>
           <Tooltip title={pendingMaterials.filter((m) => m.availableStock > 0).length === 0 ? '当前所有待处理物料均无可用库存，无需跳过库存' : ''}>
             <Button icon={<ExclamationCircleOutlined />} loading={!!actionLoading._forcePurchase} disabled={pendingMaterials.filter((m) => m.availableStock > 0).length === 0 || !!actionLoading._forcePurchase} onClick={() => handleForcePurchaseAll(materials)} style={{ color: 'var(--color-warning)', borderColor: 'var(--color-warning)' }}>忽略库存全部外采（{pendingMaterials.length}项）</Button>
@@ -55,7 +68,7 @@ const SmartReceiveModal: React.FC<SmartReceiveModalProps> = ({
         </div>
       }
     >
-      <InoutRecommendBanner pendingCount={pendingMaterials.length} noStockCount={noStockCount} partialStockCount={partialStockCount} visible={open} />
+      <InoutRecommendBanner pendingCount={pendingMaterials.length} noStockCount={noStockCount} partialStockCount={partialStockCount} visible={open} onGoPurchase={goToPurchase} />
 
       <PageStatCards
         cards={[
