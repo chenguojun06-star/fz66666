@@ -54,6 +54,7 @@ import { fetchNodeOperations } from './helpers/nodeOperations';
 import ProgressPageContent from './components/ProgressPageContent';
 import ProgressModals from './components/ProgressModals';
 import RemarkTimelineModal from '@/components/common/RemarkTimelineModal';
+import SmartReceiveModal from '../MaterialPurchase/components/SmartReceiveModal';
 
 type ProgressDetailProps = { embedded?: boolean };
 
@@ -116,6 +117,8 @@ const ProgressDetail: React.FC<ProgressDetailProps> = ({ embedded }) => {
   });
 
   const [activeOrder, setActiveOrder] = useState<ProductionOrder | null>(null);
+  // D-920：面料领取抽屉的订单号（空串 = 关闭）
+  const [materialPickupOrderNo, setMaterialPickupOrderNo] = useState('');
   const [scanHistory, setScanHistory] = useState<ScanRecord[]>([]);
   const [cuttingBundlesLoading, setCuttingBundlesLoading] = useState(false);
   const [cuttingBundles, setCuttingBundles] = useState<CuttingBundle[]>([]);
@@ -239,6 +242,7 @@ const ProgressDetail: React.FC<ProgressDetailProps> = ({ embedded }) => {
     handleQuickEdit, handleShareOrder, handleCloseOrder,
     onOpenRemark: (record) => openRemarkModal(record.orderNo ?? '', record.merchandiser ?? undefined),
     onOpenKanban: openKanban,
+    onOpenMaterialPickup: (record) => setMaterialPickupOrderNo(record.orderNo || ''),
     isFactoryAccount, canManageOrderLifecycle, embedded: !!embedded,
   });
 
@@ -276,6 +280,7 @@ const ProgressDetail: React.FC<ProgressDetailProps> = ({ embedded }) => {
     openRemarkModal, stagnantOrderIds, deliveryRiskMap,
     onShareOrder: handleShareOrder, isFactoryAccount, onFactoryShip: handleFactoryShip, canManageOrderLifecycle,
     openKanban,
+    onOpenMaterialPickup: (order) => setMaterialPickupOrderNo(order.orderNo || ''),
   });
   const { columns: cardColumns } = useCardGridLayout(10);
 
@@ -362,6 +367,17 @@ const ProgressDetail: React.FC<ProgressDetailProps> = ({ embedded }) => {
         targetType="order"
         targetNo={remarkOrderNo}
         canAddRemark={isSupervisorOrAbove || isFactoryAccount || (!!user?.username && user.username === remarkMerchandiser)}
+      />
+
+      {/* D-920：生产进度页直接领面料，不用再回订单列表翻「更多」 */}
+      <SmartReceiveModal
+        open={!!materialPickupOrderNo}
+        orderNo={materialPickupOrderNo}
+        isSupervisorOrAbove={isSupervisorOrAbove}
+        userId={user?.id}
+        userName={user?.name || user?.username}
+        onCancel={() => setMaterialPickupOrderNo('')}
+        onSuccess={() => { void fetchOrders(); }}
       />
     </div>
   );

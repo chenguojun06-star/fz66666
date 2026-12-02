@@ -16,6 +16,15 @@ export interface MaterialPickupRecord {
   availableStock?: number;
   /** 库存状态 */
   stockStatus?: string;
+  /**
+   * D-920：来源采购单 ID。
+   *
+   * <p>从「物料采购列表」发起领取时必须带上——后端 confirmPickingOutbound 靠
+   * picking.purchaseId 定位采购单，回写 usedQuantity / 采购状态 / 订单到料率。
+   * 不传的话领了料采购单毫无变化（已领完判断失效、可以无限重复领取）。
+   * 后端另有按「订单 + 物料编码」反查兜底，但显式传值才是准确口径。
+   */
+  purchaseId?: string;
 }
 
 export interface MaterialPickupModalProps {
@@ -105,6 +114,8 @@ const MaterialPickupModal: React.FC<MaterialPickupModalProps> = ({
           styleNo: styleNo || '',
           orderNo: orderNo || '',
           orderId: String(orderId || ''),
+          // D-920：带上采购单，出库时才能回写 usedQuantity / 采购状态 / 到料率
+          purchaseId: record.purchaseId || '',
           pickerId: String(user?.id || ''),
           pickerName: String(user?.name || user?.username || ''),
           pickupType: factoryType === 'EXTERNAL' ? 'EXTERNAL' : 'INTERNAL',

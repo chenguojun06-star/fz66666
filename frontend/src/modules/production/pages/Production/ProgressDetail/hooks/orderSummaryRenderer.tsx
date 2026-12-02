@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import React from 'react';
-import { Badge, Popover, Tag, Tooltip } from 'antd';
+import { Badge, Button, Popover, Tag, Tooltip } from 'antd';
 import { ExclamationCircleOutlined } from '@ant-design/icons';
 import type { DeliveryRiskItem } from '@/services/intelligence/intelligenceApi';
 import OrderInfoGrid from '@/components/common/OrderInfoGrid';
@@ -19,10 +19,12 @@ export interface OrderSummaryContext {
   stagnantOrderIds?: Map<string, number>;
   openRemarkModal: (orderNo: string, merchandiser?: string) => void;
   deliveryRiskMap?: Map<string, DeliveryRiskItem>;
+  /** D-920：打开该订单的面辅料领取抽屉（不传则不渲染该行） */
+  onOpenMaterialPickup?: (order: ProductionOrder) => void;
 }
 
 export function createOrderSummaryRender(ctx: OrderSummaryContext) {
-  const { stagnantOrderIds, openRemarkModal, deliveryRiskMap } = ctx;
+  const { stagnantOrderIds, openRemarkModal, deliveryRiskMap, onOpenMaterialPickup } = ctx;
   return (_: any, record: ProductionOrder) => {
     const status = displayOrderStatus(record.status);
     const stagnantDays = stagnantOrderIds?.get(String(record.id));
@@ -88,6 +90,27 @@ export function createOrderSummaryRender(ctx: OrderSummaryContext) {
                   labelStyle: metaLabelStyle,
                   valueStyle: metaValueStyle,
                 },
+                // D-920：进度详情页直接领面料（此前要回订单列表翻「更多」才能领）
+                ...(onOpenMaterialPickup ? [{
+                  label: '面料',
+                  value: (
+                    <Tooltip title="查看该订单的面辅料采购/库存并领取（含一键智能领取）">
+                      <Button
+                        type="link"
+                        size="small"
+                        style={{ padding: 0, height: 'auto', fontSize: 13, fontWeight: 600 }}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onOpenMaterialPickup(record);
+                        }}
+                      >
+                        领取 / 出库
+                      </Button>
+                    </Tooltip>
+                  ),
+                  labelStyle: metaLabelStyle,
+                  valueStyle: metaValueStyle,
+                }] : []),
                 ...(factoryName ? [{
                   label: '加工厂',
                   value: (

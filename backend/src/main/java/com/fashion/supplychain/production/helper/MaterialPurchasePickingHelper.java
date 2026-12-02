@@ -788,6 +788,12 @@ public class MaterialPurchasePickingHelper {
                 // 到货率口径 eff = min(pq, max(arrived, used))，仓库路径（自由入库+领料出库）
                 // 不再导致到货率恒 0、订单卡在采购阶段。不动 arrivedQuantity（入库侧事实）。
                 // D-414：已领用数量按小数累加（1.32 米不再只记 1）
+                //
+                // D-920：这里**保持**无条件置 awaiting_confirm，不做「按数量改 partial_arrival」。
+                // 原因：awaiting_confirm 被 MaterialPurchaseQueryHelper 的「全部到货」分桶
+                // 和 MaterialPurchaseStatusHelper 的阶段推进直接依赖，改成 partial_arrival
+                // 会让部分领用的采购单掉出「已到货」口径、订单阶段回退，副作用面不可控。
+                // 已知不精确：只领一部分也会显示「待确认」。这是既有行为，改动需先梳理上述两处消费方。
                 if (pickedTotalQty != null && pickedTotalQty.compareTo(java.math.BigDecimal.ZERO) > 0) {
                     java.math.BigDecimal used = purchase.getUsedQuantity() != null
                             ? purchase.getUsedQuantity() : java.math.BigDecimal.ZERO;
@@ -939,7 +945,9 @@ public class MaterialPurchasePickingHelper {
                 .eq(MaterialPurchase::getOrderNo, orderNo)
                 .in(MaterialPurchase::getMaterialCode, materialCodes)
                 .eq(MaterialPurchase::getDeleteFlag, 0)
-                .in(MaterialPurchase::getStatus, MaterialConstants.STATUS_COMPLETED, MaterialConstants.STATUS_AWAITING_CONFIRM, MaterialConstants.STATUS_PARTIAL, MaterialConstants.STATUS_WAREHOUSE_PENDING)
+                .in(MaterialPurchase::getStatus, MaterialConstants.STATUS_COMPLETED, MaterialConstants.STATUS_AWAITING_CONFIRM,
+                        MaterialConstants.STATUS_PARTIAL, MaterialConstants.STATUS_PARTIAL_ARRIVAL,
+                        MaterialConstants.STATUS_WAREHOUSE_PENDING)
                 .set(MaterialPurchase::getStatus, MaterialConstants.STATUS_PENDING)
                 .set(MaterialPurchase::getReceivedTime, null)
                 .set(MaterialPurchase::getReceiverId, null)

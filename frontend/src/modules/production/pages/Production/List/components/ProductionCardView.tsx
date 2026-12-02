@@ -173,7 +173,7 @@ const ProductionCardView: React.FC<ProductionCardViewProps> = ({
           { key: 'printLabel', label: '打印标签', disabled: frozen, title: frozen ? frozenTitle : '打印标签', onClick: () => void handlePrintLabel(record) },
           ...(!isFactoryAccount ? [{ key: 'process', label: '工序', disabled: frozen, title: frozen ? frozenTitle : '工序', onClick: () => openProcessDetail(record, 'all') }] : []),
           ...(isFactoryAccount ? [{ key: 'subProcessRemap', label: '子工序', disabled: frozen, title: frozen ? frozenTitle : '子工序单价配置', onClick: () => openSubProcessRemap(record) }] : []),
-          { key: 'receive', label: '入库/出库', title: '面辅料智能领取（入库/出库）', onClick: () => smartReceiveModal.open(record.orderNo || '') },
+          { key: 'receive', label: '领料', title: '面辅料领取 / 出库（含一键智能领取）', onClick: () => smartReceiveModal.open(record.orderNo || '') },
           ...commonActions,
           ...(isFactoryAccount ? [{ key: 'orderFlow', label: '全流程', title: '查看订单全流程记录', onClick: () => navigate(withQuery('/production/order-flow', { orderId: record.id, orderNo: record.orderNo, styleNo: record.styleNo })) }] : []),
         ];

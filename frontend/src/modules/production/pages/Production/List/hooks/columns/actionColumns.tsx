@@ -34,7 +34,7 @@ export function buildActionColumns({
     {
       title: '操作',
       key: 'action',
-      width: 96,
+      width: 124,
       fixed: 'right' as const,
       onCell: () => ({ className: 'prod-act-cell' }),
       render: (_: any, record: ProductionOrder) => {
@@ -45,8 +45,16 @@ export function buildActionColumns({
         return (
           <RowActions
             className="table-actions"
-            maxInline={1}
+            maxInline={2}
             actions={[
+              // D-920：领料提到行内常驻（原「入库/出库」藏在「更多」里，
+              // 名字也看不出是领面料，用户反馈找不到入口）。
+              ...(onOpenSmartReceive ? [{
+                key: 'smartReceive',
+                label: '领料',
+                title: '面辅料领取 / 出库（含一键智能领取）',
+                onClick: () => onOpenSmartReceive(record.orderNo || ''),
+              }] : []),
               {
                 key: 'print',
                 label: '打印',
@@ -87,12 +95,6 @@ export function buildActionColumns({
                 title: frozen ? '子工序单价配置（订单已关单）' : '子工序单价配置',
                 disabled: frozen,
                 onClick: () => openSubProcessRemap(record),
-              }] : []),
-              ...(onOpenSmartReceive ? [{
-                key: 'smartReceive',
-                label: '入库/出库',
-                title: '面辅料智能领取（入库/出库）',
-                onClick: () => onOpenSmartReceive(record.orderNo || ''),
               }] : []),
               ...buildCommonOrderActions({
                 record,

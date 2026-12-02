@@ -42,6 +42,8 @@ interface UseProgressColumnsParams {
   isFactoryAccount?: boolean;
   onFactoryShip?: (order: ProductionOrder) => void;
   openKanban: (order: ProductionOrder) => void;
+  /** D-920：打开该订单的面辅料领取抽屉 */
+  onOpenMaterialPickup?: (order: ProductionOrder) => void;
 }
 
 export const useProgressColumns = ({
@@ -65,6 +67,7 @@ export const useProgressColumns = ({
   isFactoryAccount = false,
   onFactoryShip,
   openKanban,
+  onOpenMaterialPickup,
 }: UseProgressColumnsParams) => {
   const { getPredictHint, triggerPredict } = usePredictFinishHint(formatCompletionTime);
 
@@ -78,6 +81,7 @@ export const useProgressColumns = ({
         stagnantOrderIds,
         openRemarkModal,
         deliveryRiskMap,
+        onOpenMaterialPickup,
       }),
     },
     {
@@ -123,7 +127,7 @@ export const useProgressColumns = ({
     getPredictHint, triggerPredict,
     deliveryRiskMap, onShareOrder,
     isFactoryAccount, onFactoryShip,
-    canManageOrderLifecycle, stagnantOrderIds, openKanban,
+    canManageOrderLifecycle, stagnantOrderIds, openKanban, onOpenMaterialPickup,
   ]);
 
   return { columns };

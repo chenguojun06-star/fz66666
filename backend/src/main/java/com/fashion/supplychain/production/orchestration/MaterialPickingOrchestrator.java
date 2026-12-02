@@ -122,6 +122,18 @@ public class MaterialPickingOrchestrator {
             picking.setPickupType("INTERNAL");
         }
         boolean external = "EXTERNAL".equalsIgnoreCase(picking.getPickupType());
+        // D-920：补采购单关联。此前只有「智能领取」路径会显式 setPurchaseId，
+        // 物料采购页的快捷「领取」（MaterialPickupModal）不带 purchaseId →
+        // confirmPickingOutbound 里 updatePurchaseAfterOutbound 直接跳过 →
+        // 采购单 usedQuantity 永不累加、状态不变、「已领完」判断失效、订单到料率不重算。
+        // 这里按「订单 + 物料编码(色/码)」反查唯一采购单回填，所有入口一次性打通。
+        if (!StringUtils.hasText(picking.getPurchaseId())) {
+            String inferred = inferPurchaseId(picking, items);
+            if (StringUtils.hasText(inferred)) {
+                picking.setPurchaseId(inferred);
+                log.info("[Picking] 自动关联采购单: pickingNo={}, purchaseId={}", picking.getPickingNo(), inferred);
+            }
+        }
         if (!external) {
             // D-099：内部领料领取即出库（同事务：建单+扣库存+出库日志+采购单联动），
             // 库存不足会整体回滚并报错，杜绝"只建单不扣库存"
@@ -141,6 +153,62 @@ public class MaterialPickingOrchestrator {
     /** 领料单明细。 */
     public List<MaterialPickingItem> getItems(String pickingId) {
         return materialPickingService.getItemsByPickingId(pickingId);
+    }
+
+    /**
+     * D-920：按「订单归属 + 物料编码（+颜色/尺码）」反查该笔领料对应的采购单。
+     *
+     * <p>只在**能唯一确定**时返回，任何歧义（多张采购单、多物料指向不同采购单）一律返回 null，
+     * 宁可不断言关联，也不把领料量记到错的采购单上。
+     *
+     * <p>排除终态（completed / cancelled）：已完成的采购单不再接受新的领用累加。
+     */
+    private String inferPurchaseId(MaterialPicking picking, List<MaterialPickingItem> items) {
+        if (items == null || items.isEmpty()) {
+            return null;
+        }
+        boolean hasOrder = StringUtils.hasText(picking.getOrderId()) || StringUtils.hasText(picking.getOrderNo());
+        if (!hasOrder) {
+            return null;
+        }
+        java.util.Set<String> candidates = new java.util.LinkedHashSet<>();
+        for (MaterialPickingItem item : items) {
+            if (!StringUtils.hasText(item.getMaterialCode())) {
+                continue;
+            }
+            LambdaQueryWrapper<MaterialPurchase> q = new LambdaQueryWrapper<MaterialPurchase>()
+                    .eq(MaterialPurchase::getDeleteFlag, 0)
+                    .eq(MaterialPurchase::getMaterialCode, item.getMaterialCode())
+                    .notIn(MaterialPurchase::getStatus,
+                            com.fashion.supplychain.common.constant.MaterialConstants.STATUS_COMPLETED,
+                            com.fashion.supplychain.common.constant.MaterialConstants.STATUS_CANCELLED);
+            if (StringUtils.hasText(picking.getOrderId())) {
+                q.eq(MaterialPurchase::getOrderId, picking.getOrderId());
+            } else {
+                q.eq(MaterialPurchase::getOrderNo, picking.getOrderNo());
+            }
+            if (StringUtils.hasText(item.getColor())) {
+                q.eq(MaterialPurchase::getColor, item.getColor());
+            }
+            if (StringUtils.hasText(item.getSize())) {
+                q.eq(MaterialPurchase::getSize, item.getSize());
+            }
+            q.last("LIMIT 5");
+            List<MaterialPurchase> matched = materialPurchaseService.list(q);
+            if (matched == null || matched.isEmpty()) {
+                continue;
+            }
+            if (matched.size() > 1) {
+                log.warn("[Picking] 采购单关联存在歧义，跳过自动关联: materialCode={}, orderId={}, orderNo={}, 命中={}",
+                        item.getMaterialCode(), picking.getOrderId(), picking.getOrderNo(), matched.size());
+                return null;
+            }
+            candidates.add(matched.get(0).getId());
+        }
+        if (candidates.size() == 1) {
+            return candidates.iterator().next();
+        }
+        return null;
     }
 
     /**

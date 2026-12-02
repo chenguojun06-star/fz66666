@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Button, Space, Tag } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { PlusOutlined, ShopOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import ResizableTable from '@/components/common/ResizableTable';
 import { getMaterialTypeLabel } from '@/utils/materialType';
@@ -10,6 +10,8 @@ import { MATERIAL_PURCHASE_STATUS_MAP } from '@/constants/statusMaps';
 import { t } from '@/i18n';
 import { getBomColumns } from '../helpers/bomColumns';
 import SmartPurchasePreviewModal from './SmartPurchasePreviewModal';
+import SmartReceiveModal from '../../MaterialPurchase/components/SmartReceiveModal';
+import { useUser } from '@/utils/AuthContext';
 import { PurchaseGenerateDropdown, PURCHASE_ACTION_LABELS } from '@/components/common/purchase/PurchaseActionBar';
 
 interface MaterialTabContentProps {
@@ -49,7 +51,10 @@ const MaterialTabContent: React.FC<MaterialTabContentProps> = ({
   handleGenerateFromBom,
 }) => {
   const navigate = useNavigate();
+  const { user } = useUser();
   const [previewOpen, setPreviewOpen] = useState(false);
+  // D-920：面料领取抽屉
+  const [receiveOpen, setReceiveOpen] = useState(false);
 
   const openPurchasePreview = () => setPreviewOpen(true);
 
@@ -67,6 +72,10 @@ const MaterialTabContent: React.FC<MaterialTabContentProps> = ({
             {bomList.length > 0 && (
               <PurchaseGenerateDropdown onAnalyze={openPurchasePreview} generating={generating} />
             )}
+            {/* D-920：订单流程里直接领面料，不必再跳去物料采购页 */}
+            <Button icon={<ShopOutlined />} onClick={() => setReceiveOpen(true)}>
+              面料领取
+            </Button>
             <Button
               type={bomList.length > 0 ? 'default' : 'primary'}
               icon={<PlusOutlined />}
@@ -183,6 +192,16 @@ const MaterialTabContent: React.FC<MaterialTabContentProps> = ({
           onGenerateAll={(reason) => { void handleGenerateFromBom(reason); }}
           onGenerateShortage={(reason) => { void handleGenerateFromBom(reason, true); }}
         />
+
+        <SmartReceiveModal
+          open={receiveOpen}
+          orderNo={orderNo}
+          isSupervisorOrAbove
+          userId={user?.id}
+          userName={user?.name || user?.username}
+          onCancel={() => setReceiveOpen(false)}
+          onSuccess={() => setReceiveOpen(false)}
+        />
       </>
     );
   }
@@ -191,7 +210,12 @@ const MaterialTabContent: React.FC<MaterialTabContentProps> = ({
     return (
       <>
         <div className="u-mb-12 u-d-flex u-jc-end">
-          <PurchaseGenerateDropdown onAnalyze={openPurchasePreview} generating={generating} />
+          <Space>
+            <PurchaseGenerateDropdown onAnalyze={openPurchasePreview} generating={generating} />
+            <Button icon={<ShopOutlined />} onClick={() => setReceiveOpen(true)}>
+              面料领取
+            </Button>
+          </Space>
         </div>
         <ResizableTable
           storageKey="order-flow-bom"
@@ -212,6 +236,16 @@ const MaterialTabContent: React.FC<MaterialTabContentProps> = ({
           onClose={() => setPreviewOpen(false)}
           onGenerateAll={(reason) => { void handleGenerateFromBom(reason); }}
           onGenerateShortage={(reason) => { void handleGenerateFromBom(reason, true); }}
+        />
+
+        <SmartReceiveModal
+          open={receiveOpen}
+          orderNo={orderNo}
+          isSupervisorOrAbove
+          userId={user?.id}
+          userName={user?.name || user?.username}
+          onCancel={() => setReceiveOpen(false)}
+          onSuccess={() => setReceiveOpen(false)}
         />
       </>
     );

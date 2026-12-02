@@ -13,6 +13,8 @@ interface UseCardViewConfigParams {
   handleCloseOrder: (record: ProductionOrder) => void;
   onOpenRemark?: (record: ProductionOrder) => void;
   onOpenKanban?: (record: ProductionOrder) => void;
+  /** D-920：打开该订单的面辅料领取抽屉 */
+  onOpenMaterialPickup?: (record: ProductionOrder) => void;
   isFactoryAccount: boolean;
   canManageOrderLifecycle: boolean;
   embedded: boolean;
@@ -28,6 +30,7 @@ export function useCardViewConfig({
   handleCloseOrder,
   onOpenRemark,
   onOpenKanban,
+  onOpenMaterialPickup,
   isFactoryAccount,
   canManageOrderLifecycle,
   embedded,
@@ -76,9 +79,17 @@ export function useCardViewConfig({
         title: frozen ? frozenTitle : '发货',
         onClick: () => handleFactoryShip(record),
       }] : []),
+      // D-920：卡片视图也能直接领面料
+      ...(onOpenMaterialPickup ? [{
+        key: 'materialPickup',
+        label: '领料',
+        disabled: frozen,
+        title: frozen ? frozenTitle : '面辅料领取 / 出库',
+        onClick: () => onOpenMaterialPickup(record),
+      }] : []),
       ...commonActions,
     ].filter(Boolean);
-  }, [isOrderFrozenByStatus, setPrintingRecord, handlePrintLabel, handleFactoryShip, handleQuickEdit, handleShareOrder, handleCloseOrder, onOpenRemark, onOpenKanban, isFactoryAccount, canManageOrderLifecycle, embedded]);
+  }, [isOrderFrozenByStatus, setPrintingRecord, handlePrintLabel, handleFactoryShip, handleQuickEdit, handleShareOrder, handleCloseOrder, onOpenRemark, onOpenKanban, onOpenMaterialPickup, isFactoryAccount, canManageOrderLifecycle, embedded]);
 
   const titleTags = useCallback((record: any) => (
     <>
