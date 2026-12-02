@@ -7,6 +7,10 @@ export interface MaterialItem {
   size: string;
   requiredQty: number;
   availableStock: number;
+  /** D-923：已采购在途（已下单未到货）数量 */
+  inTransitQty?: number;
+  /** D-923：净缺口 = 需求 − 可用库存 − 在途 */
+  netShortageQty?: number;
   canPickQty: number;
   needPurchaseQty: number;
   unit: string;

@@ -205,9 +205,13 @@ export const useSmartReceiveActions = (
           const data = res.data || {};
           const outCount = Number(data.outboundCount || 0);
           const purCount = Number(data.purchaseCount || 0);
-          if (outCount > 0 && purCount === 0) message.success(`已提交 ${outCount} 项出库申请，等待仓库确认出库`);
-          else if (outCount > 0 && purCount > 0) message.info(`${outCount} 项已提交出库申请；${purCount} 项库存不足，需先完成采购入库后再领取`);
-          else message.warning(`${purCount} 项物料库存不足，请先完成采购入库后再领取`);
+          // D-923：已被在途覆盖、本次无需下单的项
+          const coveredCount = Number(data.coveredCount || 0);
+          const coveredTip = coveredCount > 0 ? `；${coveredCount} 项已有在途，未重复下单` : '';
+          if (outCount > 0 && purCount === 0) message.success(`已提交 ${outCount} 项出库申请，等待仓库确认出库${coveredTip}`);
+          else if (outCount > 0 && purCount > 0) message.info(`${outCount} 项已提交出库申请；${purCount} 项库存不足，需先完成采购入库后再领取${coveredTip}`);
+          else if (purCount > 0) message.warning(`${purCount} 项物料库存不足，请先完成采购入库后再领取${coveredTip}`);
+          else message.info(`本次无可执行动作：${coveredCount} 项已由在途采购覆盖，到货后即可领取`);
           loadPreview(); onSuccess();
         } else { message.error(res.message || '智能领取失败'); }
       })

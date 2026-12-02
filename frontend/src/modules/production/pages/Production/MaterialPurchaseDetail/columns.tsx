@@ -252,6 +252,19 @@ export function buildViewColumns(deps: ViewColumnsDeps): ColumnsType<MaterialPur
     { title: '采购数量', dataIndex: 'purchaseQuantity', key: 'purchaseQuantity', width: colWidth || 100, align: 'right' as const, render: (v: number, r: MaterialPurchase) => formatMaterialQuantityWithUnit(v, r.unit) },
     { title: '到货数量', dataIndex: 'arrivedQuantity', key: 'arrivedQuantity', width: colWidth || 100, align: 'right' as const, render: (v: number, r: MaterialPurchase) => formatMaterialQuantityWithUnit(v, r.unit) },
     {
+      // D-923：在途 = 已下单未到货。已取消/已完成的行不算在途。
+      title: '在途', key: 'inTransit', width: colWidth || 90, align: 'right' as const,
+      render: (_: unknown, r: MaterialPurchase) => {
+        const status = String(r.status || '').toLowerCase();
+        if (['cancelled', 'canceled', 'completed', 'pending'].includes(status)) {
+          return <span style={{ color: 'var(--color-text-quaternary)' }}>-</span>;
+        }
+        const inTransit = Math.max(0, Number(r.purchaseQuantity || 0) - Number(r.arrivedQuantity || 0));
+        if (inTransit <= 0) return <span style={{ color: 'var(--color-text-quaternary)' }}>0</span>;
+        return <span className="u-fw-600" style={{ color: 'var(--color-primary)' }}>{formatMaterialQuantityWithUnit(inTransit, r.unit)}</span>;
+      },
+    },
+    {
       // D-414：金额按「实际到货数量 × 单价」——此前按采购数量算，
       // 到货 255.5 米却只算 255 米，与对账/付款口径对不上。
       title: '金额（到货）', key: 'amount', width: colWidth || 110, align: 'right' as const,

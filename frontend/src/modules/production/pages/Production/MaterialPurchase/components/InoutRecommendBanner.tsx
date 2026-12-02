@@ -15,17 +15,25 @@ interface Props {
   pendingCount: number;
   noStockCount: number;
   partialStockCount: number;
+  /** D-923：无库存但已被在途采购覆盖的项数 */
+  inTransitCoveredCount?: number;
+  /** D-923：在途总量 */
+  totalInTransitQty?: number;
   visible: boolean;
   /** 缺货时点击跳转到面辅料采购节点 */
   onGoPurchase?: () => void;
 }
 
 const InoutRecommendBanner: React.FC<Props> = ({
-  pendingCount, noStockCount, partialStockCount, visible, onGoPurchase,
+  pendingCount, noStockCount, partialStockCount, inTransitCoveredCount = 0, totalInTransitQty = 0,
+  visible, onGoPurchase,
 }) => {
   if (!visible || pendingCount === 0) return null;
 
   const fullStockCount = pendingCount - noStockCount - partialStockCount;
+  const transitHint = totalInTransitQty > 0
+    ? `；已采购在途 ${totalInTransitQty}${inTransitCoveredCount > 0 ? `（其中 ${inTransitCoveredCount} 项已被在途覆盖，无需重复下单）` : ''}`
+    : '';
 
   let hint = '';
 
@@ -52,7 +60,7 @@ const InoutRecommendBanner: React.FC<Props> = ({
       display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
     }}>
       <InfoCircleOutlined style={{ flexShrink: 0 }} />
-      <span>{hint}</span>
+      <span>{hint}{transitHint}</span>
       {needPurchase && onGoPurchase && (
         <Button
           type="link"

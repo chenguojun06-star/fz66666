@@ -38,9 +38,45 @@ export const useSmartReceiveColumns = ({
     { title: '仓库库存', dataIndex: 'availableStock', key: 'availableStock', width: 90, align: 'center' as const, render: (stock: number, record: MaterialItem) => { if (record.purchaseStatus !== 'pending') return <span style={{ color: 'var(--color-text-tertiary)' }}>{stock ?? 0}</span>; const color = stock <= 0 ? 'var(--color-danger)' : stock < record.requiredQty ? 'var(--color-warning)' : 'var(--color-success)'; return <span style={{ fontWeight: 600, color }}>{stock ?? 0}</span>; } },
     { title: '领取数量', key: 'pickQty', width: 110, align: 'center' as const, render: (_: unknown, record: MaterialItem) => { if (record.purchaseStatus !== 'pending') return <span style={{ color: 'var(--color-text-tertiary)' }}>-</span>; const maxQty = record.availableStock; /* D-466：领取数量支持小数。未设 precision 时 antd 按 step(=1) 格式化，输入 0.3 米失焦被抹成 0 */
   return <InputNumber min={0} max={maxQty} precision={2} step={0.01} value={record.userPickQty} controls={false} onChange={(v) => updatePickQty(record.purchaseId, v)} style={{ width: 90 }} disabled={record.availableStock <= 0} placeholder={record.availableStock <= 0 ? '无库存' : '输入'} />; } },
-    { title: '需采购', key: 'purchaseQty', width: 90, align: 'center' as const, render: (_: unknown, record: MaterialItem) => { if (record.purchaseStatus !== 'pending') return <span style={{ color: 'var(--color-text-tertiary)' }}>-</span>; const pQty = Math.max(0, record.requiredQty - (record.userPickQty || 0)); if (pQty === 0) return <span className="u-fw-600" style={{ color: 'var(--color-success)' }}>0</span>; return <span className="u-fw-600" style={{ color: 'var(--color-warning)' }}>{pQty}</span>; } },
-    { title: '状态', key: 'status', width: 100, align: 'center' as const, render: (_: unknown, record: MaterialItem) => renderStatusTag(record.purchaseStatus, record) },
-    { title: '操作', key: 'actions', width: 200, render: (_: unknown, record: MaterialItem) => { if (record.purchaseStatus === MATERIAL_PURCHASE_STATUS.WAREHOUSE_PENDING) return <span style={{ color: 'var(--color-primary)' }}>⏳ 待仓库出库确认</span>; if (record.purchaseStatus !== 'pending') return <span style={{ color: 'var(--color-text-tertiary)' }}>已处理</span>; const userPick = record.userPickQty || 0; const remainQty = record.requiredQty - userPick; if (record.availableStock <= 0) return <Button type="primary" ghost icon={<SendOutlined />} loading={actionLoading[record.purchaseId]} onClick={() => handlePurchaseOnly(record)}>一键采购</Button>; return <Space size={4}><Tooltip title={userPick <= 0 ? '请先填写领取数量' : `领取 ${userPick}${remainQty > 0 ? `，差额 ${remainQty} 自动采购` : ''}`}><Button type="primary" icon={<ShopOutlined />} disabled={userPick <= 0} loading={actionLoading[record.purchaseId]} onClick={() => handleWarehousePick(record)}>仓库领取</Button></Tooltip></Space>; } },
+    // D-923：已采购在途——已下单未到货的量，用来判断「还要不要再下单」
+    { title: '在途', dataIndex: 'inTransitQty', key: 'inTransitQty', width: 90, align: 'center' as const, render: (qty: number, record: MaterialItem) => {
+      const v = Number(qty || 0);
+      if (v <= 0) return <span style={{ color: 'var(--color-text-tertiary)' }}>0</span>;
+      return (
+        <Tooltip title="已向供应商下单、尚未到货的数量（采购中 / 部分到货的未到部分）">
+          <span className="u-fw-600" style={{ color: 'var(--color-primary)' }}>{v} {record.unit || ''}</span>
+        </Tooltip>
+      );
+    } },
+    { title: '需采购', key: 'purchaseQty', width: 100, align: 'center' as const, render: (_: unknown, record: MaterialItem) => {
+      if (record.purchaseStatus !== 'pending') return <span style={{ color: 'var(--color-text-tertiary)' }}>-</span>;
+      // D-923：净缺口 = 需求 − 已填领取量 − 在途（在途已覆盖的部分不再提示下单）
+      const pQty = Math.max(0, record.requiredQty - (record.userPickQty || 0) - Number(record.inTransitQty || 0));
+      if (pQty === 0) {
+        return Number(record.inTransitQty || 0) > 0
+          ? <Tooltip title="缺口已被在途采购覆盖，无需重复下单"><span className="u-fw-600" style={{ color: 'var(--color-success)' }}>0（在途覆盖）</span></Tooltip>
+          : <span className="u-fw-600" style={{ color: 'var(--color-success)' }}>0</span>;
+      }
+      return <span className="u-fw-600" style={{ color: 'var(--color-warning)' }}>{pQty}</span>;
+    } },
+    { title: '状态', key: 'status', width: 110, align: 'center' as const, render: (_: unknown, record: MaterialItem) => renderStatusTag(record.purchaseStatus, record) },
+    { title: '操作', key: 'actions', width: 200, render: (_: unknown, record: MaterialItem) => {
+      if (record.purchaseStatus === MATERIAL_PURCHASE_STATUS.WAREHOUSE_PENDING) return <span style={{ color: 'var(--color-primary)' }}>⏳ 待仓库出库确认</span>;
+      if (record.purchaseStatus !== 'pending') return <span style={{ color: 'var(--color-text-tertiary)' }}>已处理</span>;
+      const userPick = record.userPickQty || 0;
+      const remainQty = record.requiredQty - userPick;
+      if (record.availableStock <= 0) {
+        // D-923：无库存但已有在途覆盖 → 不引导重复下单
+        const coveredByTransit = Math.max(0, record.requiredQty - Number(record.inTransitQty || 0)) <= 0;
+        if (coveredByTransit) {
+          return <Tooltip title={`已下单在途 ${record.inTransitQty}${record.unit || ''}，到货后即可领取`}>
+            <Tag color="processing">在途已覆盖</Tag>
+          </Tooltip>;
+        }
+        return <Button type="primary" ghost icon={<SendOutlined />} loading={actionLoading[record.purchaseId]} onClick={() => handlePurchaseOnly(record)}>一键采购</Button>;
+      }
+      return <Space size={4}><Tooltip title={userPick <= 0 ? '请先填写领取数量' : `领取 ${userPick}${remainQty > 0 ? `，差额 ${remainQty} 自动采购` : ''}`}><Button type="primary" icon={<ShopOutlined />} disabled={userPick <= 0} loading={actionLoading[record.purchaseId]} onClick={() => handleWarehousePick(record)}>仓库领取</Button></Tooltip></Space>;
+    } },
   ], [actionLoading, updatePickQty, handleWarehousePick, handlePurchaseOnly]);
 
   const pickingColumns = useMemo(() => [
