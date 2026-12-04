@@ -155,7 +155,11 @@ public class MaterialPurchasePickingHelper {
             if ("outbound".equals(detail.get("action")) || "partial".equals(detail.get("action"))) {
                 outboundCount++;
             }
-            if ("purchase".equals(detail.get("action")) || "partial".equals(detail.get("action"))) {
+            // D-923：partial 只有真的产生了补采缺口才算「走采购」，
+            // 缺口被在途覆盖时不建补采单，计数也不能算进去（否则提示"N 项走采购"但实际一张单都没建）
+            boolean hasDeficit = detail.get("deficitQty") instanceof BigDecimal
+                    && ((BigDecimal) detail.get("deficitQty")).compareTo(BigDecimal.ZERO) > 0;
+            if ("purchase".equals(detail.get("action")) || ("partial".equals(detail.get("action")) && hasDeficit)) {
                 purchaseCount++;
             }
             // D-923：已被在途覆盖、本次无需下单的项单独计数，避免用户以为"漏处理了"

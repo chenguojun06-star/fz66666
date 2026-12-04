@@ -15,12 +15,14 @@ const renderPurchaseItemsTable = (items: MaterialItem[], showStockColumn = true)
           <th className="u-p-8px10px u-fw-600" style={{ width: 100 }}>颜色 / 规格</th>
           <th className="u-p-8px10px u-fw-600 u-ta-center" style={{ width: 80 }}>需求量</th>
           {showStockColumn && <th className="u-p-8px10px u-fw-600 u-ta-center" style={{ width: 70 }}>库存</th>}
+          <th className="u-p-8px10px u-fw-600 u-ta-center" style={{ width: 70 }}>在途</th>
           <th className="u-p-8px10px u-fw-600 u-ta-center" style={{ width: 80 }}>待采购</th>
         </tr>
       </thead>
       <tbody>
         {items.map((item) => {
-          const purchaseQty = Math.max(0, item.requiredQty - (showStockColumn ? item.availableStock : 0));
+          // D-923：待采购要扣掉在途，否则确认框里显示的数量比实际需要下单的多
+          const purchaseQty = Math.max(0, item.requiredQty - (showStockColumn ? item.availableStock : 0) - Number(item.inTransitQty || 0));
           return (
             <tr key={item.purchaseId} style={{ borderTop: '1px solid var(--color-border)' }}>
               <td className="u-p-8px10px">
@@ -45,6 +47,9 @@ const renderPurchaseItemsTable = (items: MaterialItem[], showStockColumn = true)
                   {item.availableStock}
                 </td>
               )}
+              <td className="u-p-8px10px u-ta-center" style={{ color: Number(item.inTransitQty || 0) > 0 ? 'var(--color-primary)' : 'var(--color-text-tertiary)', fontWeight: 600 }}>
+                {Number(item.inTransitQty || 0) > 0 ? `${item.inTransitQty}` : '-'}
+              </td>
               <td className="u-p-8px10px u-ta-center u-fw-600" style={{ color: 'var(--color-warning)' }}>
                 {purchaseQty} {item.unit}
               </td>
@@ -123,7 +128,13 @@ export const useSmartReceiveActions = (
   };
 
   const handleBatchPurchaseAll = (materials: MaterialItem[]) => {
-    const needPurchaseItems = materials.filter((m) => m.purchaseStatus === 'pending' && m.availableStock <= 0);
+    // D-923：已经被在途覆盖的行不能再标「采购中」——否则同一笔料会被重复下单。
+    // 判定与表格「需采购」列保持一致：库存为 0 且 需求 − 在途 > 0 才需要真正下单。
+    const needPurchaseItems = materials.filter(
+      (m) => m.purchaseStatus === 'pending'
+        && m.availableStock <= 0
+        && m.requiredQty - Number(m.inTransitQty || 0) > 0,
+    );
     if (needPurchaseItems.length === 0) { message.info('没有需要采购的物料'); return; }
 
     Modal.confirm({
@@ -163,6 +174,10 @@ export const useSmartReceiveActions = (
     const allPendingItems = materials.filter((m) => m.purchaseStatus === 'pending');
     if (allPendingItems.length === 0) { message.info('没有待处理的采购任务'); return; }
     const hasStockCount = allPendingItems.filter((m) => m.availableStock > 0).length;
+    // D-923：外采是显式覆盖动作，但仍要提示哪些行已有在途，避免重复下单
+    const coveredByTransit = allPendingItems.filter(
+      (m) => m.availableStock <= 0 && Number(m.inTransitQty || 0) >= m.requiredQty,
+    ).length;
     Modal.confirm({
       width: '60vw', title: '确认跳过库存全部外采', icon: <ExclamationCircleOutlined style={{ color: 'var(--color-warning)' }} />,
       content: (
@@ -170,6 +185,11 @@ export const useSmartReceiveActions = (
           {hasStockCount > 0 && (
             <p className="u-fw-600 u-mb-4" style={{ color: 'var(--color-warning)' }}>
               有 {hasStockCount} 项物料存在可用库存，确认后将跳过仓库直接外采。
+            </p>
+          )}
+          {coveredByTransit > 0 && (
+            <p className="u-fw-600 u-mb-4" style={{ color: 'var(--color-danger)' }}>
+              其中 {coveredByTransit} 项已由在途采购覆盖，继续外采会造成重复下单，建议先排除。
             </p>
           )}
           <p className="u-mb-4">以下 <strong>{allPendingItems.length}</strong> 项物料将全部标记为"采购中"：</p>
@@ -211,7 +231,8 @@ export const useSmartReceiveActions = (
           if (outCount > 0 && purCount === 0) message.success(`已提交 ${outCount} 项出库申请，等待仓库确认出库${coveredTip}`);
           else if (outCount > 0 && purCount > 0) message.info(`${outCount} 项已提交出库申请；${purCount} 项库存不足，需先完成采购入库后再领取${coveredTip}`);
           else if (purCount > 0) message.warning(`${purCount} 项物料库存不足，请先完成采购入库后再领取${coveredTip}`);
-          else message.info(`本次无可执行动作：${coveredCount} 项已由在途采购覆盖，到货后即可领取`);
+          else if (coveredCount > 0) message.info(`本次无需下单：${coveredCount} 项已由在途采购覆盖，到货后即可领取`);
+          else message.info('本次没有可执行的动作');
           loadPreview(); onSuccess();
         } else { message.error(res.message || '智能领取失败'); }
       })

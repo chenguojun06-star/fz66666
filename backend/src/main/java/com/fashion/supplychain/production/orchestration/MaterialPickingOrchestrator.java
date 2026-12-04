@@ -205,7 +205,10 @@ public class MaterialPickingOrchestrator {
                 if (sample) {
                     q.eq(MaterialPurchase::getSourceType, "sample");
                 } else {
-                    q.ne(MaterialPurchase::getSourceType, "sample");
+                    // ⚠️ 不能只写 ne(sourceType,'sample')：历史数据 source_type 可能为 NULL，
+                    // SQL 里 NULL <> 'sample' 结果是 NULL，会把大货采购行整批漏掉。
+                    q.and(w -> w.isNull(MaterialPurchase::getSourceType)
+                            .or().ne(MaterialPurchase::getSourceType, "sample"));
                 }
             }
             if (StringUtils.hasText(item.getColor())) {

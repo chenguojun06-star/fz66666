@@ -11,7 +11,7 @@ import { t } from '@/i18n';
 import { getBomColumns } from '../helpers/bomColumns';
 import SmartPurchasePreviewModal from './SmartPurchasePreviewModal';
 import SmartReceiveModal from '../../MaterialPurchase/components/SmartReceiveModal';
-import { useUser } from '@/utils/AuthContext';
+import { isSupervisorOrAboveUser, useUser } from '@/utils/AuthContext';
 import { PurchaseGenerateDropdown, PURCHASE_ACTION_LABELS } from '@/components/common/purchase/PurchaseActionBar';
 
 interface MaterialTabContentProps {
@@ -52,6 +52,9 @@ const MaterialTabContent: React.FC<MaterialTabContentProps> = ({
 }) => {
   const navigate = useNavigate();
   const { user } = useUser();
+  // D-924：原来这里直接写死 isSupervisorOrAbove，任何账号打开都会看到「撤销出库」。
+  // 撤销是主管级动作，必须按真实角色判定。
+  const isSupervisorOrAbove = isSupervisorOrAboveUser(user);
   const [previewOpen, setPreviewOpen] = useState(false);
   // D-920：面料领取抽屉
   const [receiveOpen, setReceiveOpen] = useState(false);
@@ -196,7 +199,7 @@ const MaterialTabContent: React.FC<MaterialTabContentProps> = ({
         <SmartReceiveModal
           open={receiveOpen}
           orderNo={orderNo}
-          isSupervisorOrAbove
+          isSupervisorOrAbove={isSupervisorOrAbove}
           userId={user?.id}
           userName={user?.name || user?.username}
           onCancel={() => setReceiveOpen(false)}
@@ -241,7 +244,7 @@ const MaterialTabContent: React.FC<MaterialTabContentProps> = ({
         <SmartReceiveModal
           open={receiveOpen}
           orderNo={orderNo}
-          isSupervisorOrAbove
+          isSupervisorOrAbove={isSupervisorOrAbove}
           userId={user?.id}
           userName={user?.name || user?.username}
           onCancel={() => setReceiveOpen(false)}
