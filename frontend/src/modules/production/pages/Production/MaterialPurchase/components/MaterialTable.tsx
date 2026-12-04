@@ -164,10 +164,10 @@ const MaterialTable: React.FC<MaterialTableProps> = ({
         availableStock: pickupTarget.availableStock,
         stockStatus: pickupTarget.stockStatus,
         // D-926：无库存时把在途与预计到货带进去，避免用户以为还得再下一单
-        inTransitQty: Number((pickupTarget as any).inTransitQty || 0),
-        inTransitEta: String((pickupTarget as any).inTransitEta || ''),
-        remainingPickupQty: (pickupTarget as any).remainingPickupQty != null
-          ? Number((pickupTarget as any).remainingPickupQty)
+        inTransitQty: Number(pickupTarget.inTransitQty || 0),
+        inTransitEta: String(pickupTarget.inTransitEta || ''),
+        remainingPickupQty: pickupTarget.remainingPickupQty != null
+          ? Number(pickupTarget.remainingPickupQty)
           : undefined,
       }
     : null;

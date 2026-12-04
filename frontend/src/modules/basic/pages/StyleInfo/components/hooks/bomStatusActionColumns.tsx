@@ -47,8 +47,8 @@ const StockStatusCell: React.FC<{
 
   // D-926：在途提醒。库存不够但有在途时，要明确告诉人「已经在路上了」，
   // 否则只会看到一个红/橙色标签，误以为必须马上下单。
-  const inTransit = Number((record as any).inTransitQty || 0);
-  const eta = String((record as any).inTransitEta || '');
+  const inTransit = Number(record.inTransitQty || 0);
+  const eta = String(record.inTransitEta || '');
   const inTransitText = inTransit > 0
     ? `在途 ${inTransit}${record.unit || ''}${eta ? ` · 预计 ${eta}` : ''}`
     : '';

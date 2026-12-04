@@ -52,6 +52,12 @@ export interface MaterialPurchase extends Record<string, unknown> {
   returnConfirmed?: number;
   returnQuantity?: number;
   usedQuantity?: number;  // 使用量（已出库领料数量）
+  /** D-926：在途数量（已下单未到货），列表富化字段 */
+  inTransitQty?: number;
+  /** D-926：在途最早预计到货日（yyyy-MM-dd） */
+  inTransitEta?: string;
+  /** D-926：剩余可领 = 采购量 − 已出库 */
+  remainingPickupQty?: number;
   returnConfirmerId?: string;
   returnConfirmerName?: string;
   returnConfirmTime?: string;

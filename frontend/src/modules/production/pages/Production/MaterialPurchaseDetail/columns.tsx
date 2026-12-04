@@ -261,11 +261,11 @@ export function buildViewColumns(deps: ViewColumnsDeps): ColumnsType<MaterialPur
         }
         // D-925：实物到货口径 = max(到货量, 已领用量)。仓库路径只累加 usedQuantity，
         // 只减 arrived 会把已领走的部分继续算成在途（采购 100 已领 100 仍显示在途 100）。
-        const actualArrived = Math.max(Number(r.arrivedQuantity || 0), Number((r as any).usedQuantity || 0));
+        const actualArrived = Math.max(Number(r.arrivedQuantity || 0), Number(r.usedQuantity || 0));
         const inTransit = Math.max(0, Number(r.purchaseQuantity || 0) - actualArrived);
         if (inTransit <= 0) return <span style={{ color: 'var(--color-text-quaternary)' }}>0</span>;
         // D-926：带上预计到货日，方便判断「等不等得到」
-        const eta = (r as any).expectedArrivalDate || (r as any).expectedShipDate || '';
+        const eta = r.expectedArrivalDate || r.expectedShipDate || '';
         const etaText = eta ? String(eta).slice(0, 10) : '';
         return (
           <Tooltip title={etaText ? `已下单未到货，预计 ${etaText} 到货` : '已下单未到货的数量'}>

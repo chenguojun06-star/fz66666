@@ -105,8 +105,8 @@ export const buildStatusActionColumns = (params: UseMaterialColumnsParams): Colu
         }
         // D-926：库存不够但有在途时，把「在途 X · 预计 Y 到货」显示出来。
         // 只丢一个「无库存/不足」会让人以为必须马上下单，实际上货已经在路上了。
-        const inTransit = Number((record as any).inTransitQty || 0);
-        const eta = String((record as any).inTransitEta || '');
+        const inTransit = Number(record.inTransitQty || 0);
+        const eta = String(record.inTransitEta || '');
         const inTransitText = inTransit > 0
           ? `在途 ${inTransit}${record.unit || ''}${eta ? ` · 预计 ${eta}` : ''}`
           : '';
