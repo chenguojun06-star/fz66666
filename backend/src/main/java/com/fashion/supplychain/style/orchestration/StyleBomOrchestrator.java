@@ -51,6 +51,9 @@ public class StyleBomOrchestrator {
     private MaterialStockService materialStockService;
 
     @Autowired
+    private com.fashion.supplychain.production.service.MaterialPurchaseService materialPurchaseService;
+
+    @Autowired
     private StyleQuotationOrchestrator styleQuotationOrchestrator;
 
     @Autowired
@@ -100,6 +103,11 @@ public class StyleBomOrchestrator {
                     .stream()
                     .collect(Collectors.groupingBy(MaterialStock::getMaterialCode));
 
+            // D-926：在途（样衣采购已下单未到货）。有在途时「需采购」要扣掉，
+            // 否则 BOM 行会一直催着重复下单；同时在行上显示「在途 X · 预计 Y 到货」。
+            Map<String, com.fashion.supplychain.production.helper.MaterialInTransitHelper.InTransit> inTransitMap =
+                    loadSampleInTransit(bomList);
+
             for (StyleBom bom : bomList) {
                 if (!StringUtils.hasText(bom.getMaterialCode())) {
                     continue;
@@ -114,20 +122,56 @@ public class StyleBomOrchestrator {
                         .max()
                         .orElse(0);
                 int requiredQty = calculateRequirement(bom, 1);
+                String stockKey = com.fashion.supplychain.production.helper.MaterialInTransitHelper
+                        .stockKey(bom.getMaterialCode(), bom.getColor(), bom.getSize());
+                int inTransitQty = com.fashion.supplychain.production.helper.MaterialInTransitHelper
+                        .qtyOf(inTransitMap, stockKey).intValue();
+                java.time.LocalDate eta = com.fashion.supplychain.production.helper.MaterialInTransitHelper
+                        .etaOf(inTransitMap, stockKey);
                 bom.setAvailableStock(availableQty);
+                bom.setInTransitQty(inTransitQty);
+                bom.setInTransitEta(eta == null ? "" : eta.toString());
+                // 库存状态只看实际库存（不能因为有在途就显示"充足"，料还没到）
                 if (availableQty >= requiredQty) {
                     bom.setStockStatus("sufficient");
-                    bom.setRequiredPurchase(0);
                 } else if (availableQty > 0) {
                     bom.setStockStatus("insufficient");
-                    bom.setRequiredPurchase(requiredQty - availableQty);
                 } else {
                     bom.setStockStatus("none");
-                    bom.setRequiredPurchase(requiredQty);
                 }
+                // 需采购 = 需求 − 库存 − 在途，下限 0：已有在途覆盖就不再催着下单
+                bom.setRequiredPurchase(Math.max(0, requiredQty - availableQty - inTransitQty));
             }
         } catch (Exception e) {
             log.warn("BOM库存实时刷新失败（回退DB快照展示）: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * D-926：取该款式样衣采购的在途（按款号 + sourceType='sample'）。
+     * 查询失败不阻断 BOM 列表，返回空 map 即可（在途只是提示信息）。
+     */
+    private Map<String, com.fashion.supplychain.production.helper.MaterialInTransitHelper.InTransit>
+            loadSampleInTransit(List<StyleBom> bomList) {
+        try {
+            Long styleId = bomList.get(0).getStyleId();
+            if (styleId == null) {
+                return new java.util.HashMap<>();
+            }
+            com.fashion.supplychain.style.entity.StyleInfo style = styleInfoService.getById(styleId);
+            if (style == null || !StringUtils.hasText(style.getStyleNo())) {
+                return new java.util.HashMap<>();
+            }
+            List<com.fashion.supplychain.production.entity.MaterialPurchase> purchases =
+                    materialPurchaseService.lambdaQuery()
+                            .eq(com.fashion.supplychain.production.entity.MaterialPurchase::getStyleNo, style.getStyleNo())
+                            .eq(com.fashion.supplychain.production.entity.MaterialPurchase::getSourceType, "sample")
+                            .eq(com.fashion.supplychain.production.entity.MaterialPurchase::getDeleteFlag, 0)
+                            .list();
+            return com.fashion.supplychain.production.helper.MaterialInTransitHelper.compute(purchases);
+        } catch (Exception e) {
+            log.warn("[BOM] 在途计算失败（不阻断）: {}", e.getMessage());
+            return new java.util.HashMap<>();
         }
     }
 
@@ -387,6 +431,9 @@ public class StyleBomOrchestrator {
                 }
 
                 // D-153：与 saveBomWithStockCheck 同口径——需求为0（用量未填）标记"未填用量"
+                // D-926：需采购要扣掉在途，和列表行口径保持一致（否则汇总说"N 项需采购"，
+                // 表格里每行却都是 0，看着像数据错了）
+                int inTransitQty = bom.getInTransitQty() == null ? 0 : bom.getInTransitQty();
                 if (requiredQty <= 0) {
                     bom.setStockStatus("no_usage");
                     bom.setRequiredPurchase(0);
@@ -395,10 +442,10 @@ public class StyleBomOrchestrator {
                     bom.setRequiredPurchase(0);
                 } else if (availableQty > 0) {
                     bom.setStockStatus("insufficient");
-                    bom.setRequiredPurchase(requiredQty - availableQty);
+                    bom.setRequiredPurchase(Math.max(0, requiredQty - availableQty - inTransitQty));
                 } else {
                     bom.setStockStatus("none");
-                    bom.setRequiredPurchase(requiredQty);
+                    bom.setRequiredPurchase(Math.max(0, requiredQty - inTransitQty));
                 }
                 bom.setAvailableStock(availableQty);
             }

@@ -103,11 +103,23 @@ export const buildStatusActionColumns = (params: UseMaterialColumnsParams): Colu
             </Space>
           );
         }
+        // D-926：库存不够但有在途时，把「在途 X · 预计 Y 到货」显示出来。
+        // 只丢一个「无库存/不足」会让人以为必须马上下单，实际上货已经在路上了。
+        const inTransit = Number((record as any).inTransitQty || 0);
+        const eta = String((record as any).inTransitEta || '');
+        const inTransitText = inTransit > 0
+          ? `在途 ${inTransit}${record.unit || ''}${eta ? ` · 预计 ${eta}` : ''}`
+          : '';
         return (
           <Space direction="vertical" size={2} style={{ lineHeight: 1.4 }}>
             <Tag color={config.color} style={{ margin: 0 }}>{config.text}</Tag>
             {stockText && (
               <span className="u-fs-12px" style={{ color: 'var(--color-text-secondary)' }}>{stockText}</span>
+            )}
+            {inTransitText && (
+              <Tooltip title="已向供应商下单、尚未到货的数量，到货后即可领取">
+                <span className="u-fs-12px u-fw-500" style={{ color: 'var(--color-primary)' }}>{inTransitText}</span>
+              </Tooltip>
             )}
           </Space>
         );

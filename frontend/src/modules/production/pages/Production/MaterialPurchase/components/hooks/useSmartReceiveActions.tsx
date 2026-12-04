@@ -227,11 +227,16 @@ export const useSmartReceiveActions = (
           const purCount = Number(data.purchaseCount || 0);
           // D-923：已被在途覆盖、本次无需下单的项
           const coveredCount = Number(data.coveredCount || 0);
-          const coveredTip = coveredCount > 0 ? `；${coveredCount} 项已有在途，未重复下单` : '';
-          if (outCount > 0 && purCount === 0) message.success(`已提交 ${outCount} 项出库申请，等待仓库确认出库${coveredTip}`);
-          else if (outCount > 0 && purCount > 0) message.info(`${outCount} 项已提交出库申请；${purCount} 项库存不足，需先完成采购入库后再领取${coveredTip}`);
-          else if (purCount > 0) message.warning(`${purCount} 项物料库存不足，请先完成采购入库后再领取${coveredTip}`);
-          else if (coveredCount > 0) message.info(`本次无需下单：${coveredCount} 项已由在途采购覆盖，到货后即可领取`);
+          // D-926：已提交仓库、等确认的量单列，避免被误判成"没处理"
+          const awaitingCount = Number(data.awaitingCount || 0);
+          const tips: string[] = [];
+          if (coveredCount > 0) tips.push(`${coveredCount} 项已有在途，未重复下单`);
+          if (awaitingCount > 0) tips.push(`${awaitingCount} 项已提交仓库，等待确认出库`);
+          const tipText = tips.length > 0 ? `；${tips.join('；')}` : '';
+          if (outCount > 0 && purCount === 0) message.success(`已提交 ${outCount} 项出库申请，等待仓库确认出库${tipText}`);
+          else if (outCount > 0 && purCount > 0) message.info(`${outCount} 项已提交出库申请；${purCount} 项库存不足，需先完成采购入库后再领取${tipText}`);
+          else if (purCount > 0) message.warning(`${purCount} 项物料库存不足，请先完成采购入库后再领取${tipText}`);
+          else if (coveredCount > 0 || awaitingCount > 0) message.info(`本次无需下单：${tips.join('；')}`);
           else message.info('本次没有可执行的动作');
           loadPreview(); onSuccess();
         } else { message.error(res.message || '智能领取失败'); }

@@ -282,6 +282,10 @@ export interface StyleBom extends Record<string, unknown> {
   stockStatus?: 'sufficient' | 'insufficient' | 'none' | 'unchecked';
   availableStock?: number;
   requiredPurchase?: number;
+  /** D-926：在途数量（该款式样衣采购已下单未到货），仅展示 */
+  inTransitQty?: number;
+  /** D-926：在途最早预计到货日（yyyy-MM-dd） */
+  inTransitEta?: string;
   /** 物料图片URLs（JSON数组字符串，自动从面辅料资料带出，也可手动上传） */
   imageUrls?: string;
 }

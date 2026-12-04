@@ -1,5 +1,5 @@
 import React from 'react';
-import { Tag, Select, Input, InputNumber } from 'antd';
+import { Tag, Select, Input, InputNumber, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import RowActions from '@/components/common/RowActions';
 import MaterialTypeTag from '@/components/common/MaterialTypeTag';
@@ -264,7 +264,17 @@ export function buildViewColumns(deps: ViewColumnsDeps): ColumnsType<MaterialPur
         const actualArrived = Math.max(Number(r.arrivedQuantity || 0), Number((r as any).usedQuantity || 0));
         const inTransit = Math.max(0, Number(r.purchaseQuantity || 0) - actualArrived);
         if (inTransit <= 0) return <span style={{ color: 'var(--color-text-quaternary)' }}>0</span>;
-        return <span className="u-fw-600" style={{ color: 'var(--color-primary)' }}>{formatMaterialQuantityWithUnit(inTransit, r.unit)}</span>;
+        // D-926：带上预计到货日，方便判断「等不等得到」
+        const eta = (r as any).expectedArrivalDate || (r as any).expectedShipDate || '';
+        const etaText = eta ? String(eta).slice(0, 10) : '';
+        return (
+          <Tooltip title={etaText ? `已下单未到货，预计 ${etaText} 到货` : '已下单未到货的数量'}>
+            <span style={{ lineHeight: 1.3, display: 'inline-block' }}>
+              <span className="u-fw-600" style={{ color: 'var(--color-primary)' }}>{formatMaterialQuantityWithUnit(inTransit, r.unit)}</span>
+              {etaText && <span className="u-fs-12px" style={{ display: 'block', color: 'var(--color-text-tertiary)' }}>预计 {etaText}</span>}
+            </span>
+          </Tooltip>
+        );
       },
     },
     {

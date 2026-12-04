@@ -16,6 +16,12 @@ export interface MaterialPickupRecord {
   availableStock?: number;
   /** 库存状态 */
   stockStatus?: string;
+  /** D-926：已采购在途（已下单未到货）数量，用于无库存时提示"货在路上" */
+  inTransitQty?: number;
+  /** D-926：在途最早预计到货日（yyyy-MM-dd） */
+  inTransitEta?: string;
+  /** D-926：剩余可领（采购量 − 已出库），用于给数量上限 */
+  remainingPickupQty?: number;
   /**
    * D-920：来源采购单 ID。
    *
@@ -82,7 +88,13 @@ const MaterialPickupModal: React.FC<MaterialPickupModalProps> = ({
 
   const usageLabel = USAGE_LABELS[usageType] || '物料领取';
   const defaultQty = record?.defaultQuantity ?? 0;
-  const maxQty = record?.availableStock ?? undefined;
+  // D-926：上限取「可用库存」和「剩余可领」的较小值，避免填超了提交才被打回
+  const maxQty = record
+    ? Math.min(
+        Number(record.availableStock ?? 0),
+        Number(record.remainingPickupQty ?? record.availableStock ?? 0),
+      )
+    : undefined;
 
   useEffect(() => {
     if (open && record) {
@@ -189,22 +201,33 @@ const MaterialPickupModal: React.FC<MaterialPickupModalProps> = ({
 
       {/* D-921：仓库无库存时明确拦下来，并给出去采购的出口。
           原来只弹一句"领取数量不能超过可用库存 0"，用户不知道下一步该干什么。 */}
-      {maxQty != null && maxQty <= 0 && (
+      {maxQty != null && maxQty <= 0 && (() => {
+        // D-926：有在途时优先告诉人"货已经在路上、预计哪天到"，
+        // 别让他以为还得再下一单。
+        const inTransit = Number(record?.inTransitQty || 0);
+        const eta = record?.inTransitEta;
+        const hasTransit = inTransit > 0;
+        return (
         <Alert
-          type="warning"
+          type={hasTransit ? 'info' : 'warning'}
           showIcon
           style={{ marginBottom: 12 }}
-          message="仓库暂无可用库存，无法领取"
-          description="需先完成面辅料采购入库，库存到账后再来领取。"
+          message={hasTransit
+            ? `仓库暂无可用库存，但有在途 ${inTransit}${record?.unit || ''}`
+            : '仓库暂无可用库存，无法领取'}
+          description={hasTransit
+            ? `该物料已向供应商下单${eta ? `，预计 ${eta} 到货` : ''}，到货入库后即可领取。`
+            : '需先完成面辅料采购入库，库存到账后再来领取。'}
           action={
             onGoPurchase ? (
               <Button size="small" type="primary" ghost onClick={onGoPurchase}>
-                去面辅料采购
+                {hasTransit ? '查看采购单' : '去面辅料采购'}
               </Button>
             ) : undefined
           }
         />
-      )}
+        );
+      })()}
 
       <Form form={form} layout="vertical">
         <Form.Item

@@ -143,18 +143,16 @@ public class MaterialPickingOrchestrator {
                 log.info("[Picking] 自动关联采购单: pickingNo={}, purchaseId={}", picking.getPickingNo(), inferred);
             }
         }
+        // D-926：按「剩余可领」校验，不锁采购单状态（用户要求「不卡」）——
+        // 已提交仓库待确认的量只是占用，不禁止继续领剩余部分；
+        // 只有真的领超了才拦，并说清楚还剩多少。
+        assertPickupWithinRemaining(picking, items);
         if (!external) {
             // D-099：内部领料领取即出库（同事务：建单+扣库存+出库日志+采购单联动），
             // 库存不足会整体回滚并报错，杜绝"只建单不扣库存"
             return Result.success(materialPurchaseOrchestrator.createPickingAndOutbound(picking, items));
         }
         String pickingId = materialPickingService.savePendingPicking(picking, items);
-        // D-925：外发领用建单后把采购单置为「待仓库出库」。
-        // 原来只有智能领取路径会置这个状态，BOM/弹窗的外发领用建单后采购单仍是 pending，
-        // 于是同一笔采购在仓库确认出库前还能被再领一次 —— 出库两次、usedQuantity 超领。
-        // 置为 warehouse_pending 后：预览里显示「待仓库出库确认」、不再可领，
-        // 取消待出库时 cancelPending 会把它恢复成 pending（已有逻辑）。
-        markPurchaseWarehousePending(picking.getPurchaseId());
         // 通知仓库人员（失败不影响领料单创建）——仅 EXTERNAL 外发领用需要仓库确认
         try {
             Long tenantId = UserContext.tenantId();
@@ -163,6 +161,71 @@ public class MaterialPickingOrchestrator {
             log.warn("[Picking] 发送仓库领取通知失败 pickingNo={}: {}", picking.getPickingNo(), e.getMessage());
         }
         return Result.success(pickingId);
+    }
+
+    /**
+     * D-926：领料量不得超过「剩余可领」。
+     *
+     * <p>剩余可领 = 采购量 − 已出库(usedQuantity) − 已提交待确认(pending 领料单)。
+     * 没有关联采购单或采购量为 0（历史脏数据）时跳过校验，避免把正常领料挡住。
+     */
+    private void assertPickupWithinRemaining(MaterialPicking picking, List<MaterialPickingItem> items) {
+        if (!StringUtils.hasText(picking.getPurchaseId()) || items == null || items.isEmpty()) {
+            return;
+        }
+        MaterialPurchase purchase = materialPurchaseService.lambdaQuery()
+                .eq(MaterialPurchase::getId, picking.getPurchaseId())
+                .eq(MaterialPurchase::getDeleteFlag, 0)
+                .last("LIMIT 1")
+                .one();
+        if (purchase == null) {
+            return;
+        }
+        java.math.BigDecimal pq = purchase.getPurchaseQuantity();
+        if (pq == null || pq.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            return;
+        }
+        java.math.BigDecimal used = purchase.getUsedQuantity() == null
+                ? java.math.BigDecimal.ZERO : purchase.getUsedQuantity();
+        java.math.BigDecimal pending = sumPendingOutbound(purchase.getId());
+        java.math.BigDecimal remaining = pq.subtract(used).subtract(pending).max(java.math.BigDecimal.ZERO);
+        java.math.BigDecimal requested = items.stream()
+                .map(it -> it == null || it.getQuantity() == null ? java.math.BigDecimal.ZERO : it.getQuantity())
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        String unit = purchase.getUnit() == null ? "" : purchase.getUnit();
+        if (remaining.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException(String.format(
+                    "该采购任务已无剩余可领数量（已出库 %s%s，待仓库确认 %s%s）",
+                    used.stripTrailingZeros().toPlainString(), unit,
+                    pending.stripTrailingZeros().toPlainString(), unit));
+        }
+        if (requested.compareTo(remaining) > 0) {
+            throw new IllegalArgumentException(String.format(
+                    "超出可领数量：剩余可领 %s%s，本次申请 %s%s",
+                    remaining.stripTrailingZeros().toPlainString(), unit,
+                    requested.stripTrailingZeros().toPlainString(), unit));
+        }
+    }
+
+    /** 该采购单下所有「已提交、待仓库确认」的领料量合计。 */
+    private java.math.BigDecimal sumPendingOutbound(String purchaseId) {
+        List<MaterialPicking> pendingPickings = materialPickingService.lambdaQuery()
+                .eq(MaterialPicking::getPurchaseId, purchaseId)
+                .eq(MaterialPicking::getDeleteFlag, 0)
+                .eq(MaterialPicking::getStatus, "pending")
+                .list();
+        if (pendingPickings == null || pendingPickings.isEmpty()) {
+            return java.math.BigDecimal.ZERO;
+        }
+        List<String> ids = pendingPickings.stream().map(MaterialPicking::getId).toList();
+        List<MaterialPickingItem> pendingItems = materialPickingItemMapper.selectList(
+                new LambdaQueryWrapper<MaterialPickingItem>().in(MaterialPickingItem::getPickingId, ids));
+        if (pendingItems == null || pendingItems.isEmpty()) {
+            return java.math.BigDecimal.ZERO;
+        }
+        return pendingItems.stream()
+                .map(it -> it == null || it.getQuantity() == null ? java.math.BigDecimal.ZERO : it.getQuantity())
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
     }
 
     /** 领料单明细。 */
@@ -241,33 +304,6 @@ public class MaterialPickingOrchestrator {
 
     private String nullToEmpty(String v) {
         return v == null ? "" : v.trim();
-    }
-
-    /**
-     * D-925：把关联采购单从 pending 推进到 warehouse_pending（待仓库出库确认）。
-     * 用带条件的 UPDATE 保证并发安全：只有仍是 pending 的单子才会被推进，
-     * 已被别人推过/已出库的不再覆盖。失败不阻断领料单创建（领料单本身已落库）。
-     */
-    private void markPurchaseWarehousePending(String purchaseId) {
-        if (!StringUtils.hasText(purchaseId)) {
-            return;
-        }
-        try {
-            boolean updated = materialPurchaseService.lambdaUpdate()
-                    .eq(MaterialPurchase::getId, purchaseId)
-                    .eq(MaterialPurchase::getDeleteFlag, 0)
-                    .eq(MaterialPurchase::getStatus,
-                            com.fashion.supplychain.common.constant.MaterialConstants.STATUS_PENDING)
-                    .set(MaterialPurchase::getStatus,
-                            com.fashion.supplychain.common.constant.MaterialConstants.STATUS_WAREHOUSE_PENDING)
-                    .set(MaterialPurchase::getUpdateTime, java.time.LocalDateTime.now())
-                    .update();
-            if (updated) {
-                log.info("[Picking] 采购单置为待仓库出库: purchaseId={}", purchaseId);
-            }
-        } catch (Exception e) {
-            log.warn("[Picking] 推进采购单状态失败（不阻断领料单）: purchaseId={}, err={}", purchaseId, e.getMessage());
-        }
     }
 
     /**

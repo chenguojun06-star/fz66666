@@ -93,6 +93,11 @@ public class MaterialPurchaseOrchestratorHelper {
             }
         }
 
+        // D-926：按归属批量算在途（含最早预计到货日），供列表显示「在途 X · 预计 Y 到货」。
+        // 必须查该订单/样衣任务下的**全部**采购行，不能只用当前页 —— 分页会让在途被低估。
+        Map<String, Map<String, com.fashion.supplychain.production.helper.MaterialInTransitHelper.InTransit>> inTransitByAnchor =
+                loadInTransitByAnchor(orderIds, patternProductionIds);
+
         // 一次查询获取所有订单字段（原来是 5 次独立 listByIds 调用，现合并为 1 次）
         Map<String, Integer> orderQuantityMap = new HashMap<>();
         Map<String, String> orderColorMap = new HashMap<>();
@@ -117,7 +122,7 @@ public class MaterialPurchaseOrchestratorHelper {
             .map(record -> enrichRecord(record, orderQuantityMap, patternQuantityMap, orderColorMap, patternColorMap,
                     orderFactoryNameMap, orderFactoryTypeMap, orderBizTypeMap,
                     patternFactoryNameMap, patternFactoryTypeMap, patternOrderBizTypeMap,
-                    stockCache))
+                    stockCache, inTransitByAnchor))
                 .collect(Collectors.toList());
 
         // 批量注入款式封面图（采购详情/列表顶部卡片展示）
@@ -244,7 +249,8 @@ public class MaterialPurchaseOrchestratorHelper {
             Map<String, String> orderBizTypeMap,
             Map<String, String> patternFactoryNameMap, Map<String, String> patternFactoryTypeMap,
             Map<String, String> patternOrderBizTypeMap,
-            Map<String, List<MaterialStock>> stockCache) {
+            Map<String, List<MaterialStock>> stockCache,
+            Map<String, Map<String, com.fashion.supplychain.production.helper.MaterialInTransitHelper.InTransit>> inTransitByAnchor) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", record.getId());
         map.put("purchaseNo", record.getPurchaseNo());
@@ -343,7 +349,92 @@ public class MaterialPurchaseOrchestratorHelper {
         }
         map.put("stockStatus", stockStatus);
         map.put("availableStock", availableStock);
+
+        // D-926：在途提醒。库存为 0 但有在途时，前端要显示「在途 X · 预计 Y 到货」，
+        // 而不是只丢一个「无库存」标签让人以为必须马上下单。
+        Map<String, com.fashion.supplychain.production.helper.MaterialInTransitHelper.InTransit> anchorMap =
+                inTransitByAnchor == null ? null : inTransitByAnchor.get(anchorKeyOf(record));
+        BigDecimal inTransitQty = com.fashion.supplychain.production.helper.MaterialInTransitHelper
+                .qtyOf(anchorMap, stockKey);
+        java.time.LocalDate eta = com.fashion.supplychain.production.helper.MaterialInTransitHelper
+                .etaOf(anchorMap, stockKey);
+        map.put("inTransitQty", inTransitQty);
+        map.put("inTransitEta", eta == null ? "" : eta.toString());
+
+        // D-926：剩余可领 = 采购量 − 已出库。列表页拿它给领取弹窗设上限，
+        // 免得用户填了超过剩余的量、提交后才被后端打回。
+        BigDecimal purchaseQtyForRemain = record.getPurchaseQuantity() == null
+                ? BigDecimal.ZERO : record.getPurchaseQuantity();
+        BigDecimal usedForRemain = record.getUsedQuantity() == null
+                ? BigDecimal.ZERO : record.getUsedQuantity();
+        map.put("remainingPickupQty", purchaseQtyForRemain.subtract(usedForRemain).max(BigDecimal.ZERO));
         return map;
+    }
+
+    /** 归属键：大货按订单、样衣按样衣任务；没有归属返回空串（不会命中任何在途）。 */
+    private String anchorKeyOf(MaterialPurchase record) {
+        if (record == null) {
+            return "";
+        }
+        if ("order".equals(record.getSourceType()) && StringUtils.hasText(record.getOrderId())) {
+            return "O:" + record.getOrderId();
+        }
+        if ("sample".equals(record.getSourceType()) && StringUtils.hasText(record.getPatternProductionId())) {
+            return "P:" + record.getPatternProductionId();
+        }
+        return "";
+    }
+
+    /**
+     * 按归属批量计算在途。一次 SQL 取回这批订单/样衣任务下的全部采购行，
+     * 再按归属分组算，避免分页导致在途被低估。
+     */
+    private Map<String, Map<String, com.fashion.supplychain.production.helper.MaterialInTransitHelper.InTransit>>
+            loadInTransitByAnchor(Set<String> orderIds, Set<String> patternProductionIds) {
+        Map<String, Map<String, com.fashion.supplychain.production.helper.MaterialInTransitHelper.InTransit>> out =
+                new HashMap<>();
+        boolean hasOrder = orderIds != null && !orderIds.isEmpty();
+        boolean hasPattern = patternProductionIds != null && !patternProductionIds.isEmpty();
+        if (!hasOrder && !hasPattern) {
+            return out;
+        }
+        try {
+            LambdaQueryWrapper<MaterialPurchase> q = new LambdaQueryWrapper<MaterialPurchase>()
+                    .eq(MaterialPurchase::getDeleteFlag, 0)
+                    .select(MaterialPurchase::getId, MaterialPurchase::getSourceType,
+                            MaterialPurchase::getOrderId, MaterialPurchase::getPatternProductionId,
+                            MaterialPurchase::getMaterialCode, MaterialPurchase::getColor,
+                            MaterialPurchase::getSize, MaterialPurchase::getPurchaseQuantity,
+                            MaterialPurchase::getArrivedQuantity, MaterialPurchase::getUsedQuantity,
+                            MaterialPurchase::getStatus, MaterialPurchase::getExpectedArrivalDate,
+                            MaterialPurchase::getExpectedShipDate);
+            q.and(w -> {
+                if (hasOrder) {
+                    w.in(MaterialPurchase::getOrderId, orderIds);
+                }
+                if (hasPattern) {
+                    if (hasOrder) {
+                        w.or();
+                    }
+                    w.in(MaterialPurchase::getPatternProductionId, patternProductionIds);
+                }
+            });
+            List<MaterialPurchase> all = materialPurchaseService.list(q);
+            Map<String, List<MaterialPurchase>> grouped = new HashMap<>();
+            for (MaterialPurchase p : all) {
+                String key = anchorKeyOf(p);
+                if (!StringUtils.hasText(key)) {
+                    continue;
+                }
+                grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(p);
+            }
+            for (Map.Entry<String, List<MaterialPurchase>> e : grouped.entrySet()) {
+                out.put(e.getKey(), com.fashion.supplychain.production.helper.MaterialInTransitHelper.compute(e.getValue()));
+            }
+        } catch (Exception e) {
+            log.warn("[采购列表] 在途计算失败（不阻断列表）: {}", e.getMessage());
+        }
+        return out;
     }
 
     /**

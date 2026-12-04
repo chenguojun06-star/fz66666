@@ -9,6 +9,12 @@ export interface MaterialItem {
   availableStock: number;
   /** D-923：已采购在途（已下单未到货）数量 */
   inTransitQty?: number;
+  /** D-926：在途最早预计到货日（yyyy-MM-dd），空串表示没有预计日期 */
+  inTransitEta?: string;
+  /** D-926：已提交仓库、待确认出库的数量（占用可领量，但不锁死采购单） */
+  pendingOutboundQty?: number;
+  /** D-926：剩余可领 = 采购量 − 已出库 − 已提交待确认 */
+  remainingPickupQty?: number;
   /** D-923：净缺口 = 需求 − 可用库存 − 在途 */
   netShortageQty?: number;
   canPickQty: number;

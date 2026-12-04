@@ -165,9 +165,22 @@ public class StyleBom {
     private Integer availableStock;
 
     /**
-     * 需采购数量（需求量 - 可用库存，最小为0）
+     * 需采购数量（需求量 - 可用库存 - 在途，最小为0）
      */
     private Integer requiredPurchase;
+
+    /**
+     * D-926：在途数量（已下单未到货），仅展示不落库。
+     * 有在途时即使库存为 0 也不该催着再下单。
+     */
+    @TableField(exist = false)
+    private Integer inTransitQty;
+
+    /**
+     * D-926：在途最早预计到货日（yyyy-MM-dd），仅展示不落库。
+     */
+    @TableField(exist = false)
+    private String inTransitEta;
 
     /**
      * 领取人

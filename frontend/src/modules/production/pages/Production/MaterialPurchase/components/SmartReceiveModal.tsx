@@ -20,26 +20,30 @@ const SmartReceiveModal: React.FC<SmartReceiveModalProps> = ({
 
   const pendingMaterials = materials.filter((m) => m.purchaseStatus === 'pending');
   const inTransitOf = (m: { inTransitQty?: number }) => Number(m.inTransitQty || 0);
+  // D-926：所有判断都基于「剩余可领」（已扣掉已出库和已提交待确认），
+  // 否则已提交给仓库的量会被重复算成可领。
+  const baseOf = (m: { remainingPickupQty?: number; requiredQty: number }) =>
+    Number(m.remainingPickupQty ?? m.requiredQty);
 
   // D-923：库存 + 在途一起算，三个桶互斥且穷尽：
   //   充足 = 库存够 或 库存+在途够；部分 = 有库存但加起来仍不够；缺货 = 无库存且无在途
   const fullStockCount = pendingMaterials.filter(
-    (m) => m.availableStock >= m.requiredQty || m.availableStock + inTransitOf(m) >= m.requiredQty,
+    (m) => m.availableStock >= baseOf(m) || m.availableStock + inTransitOf(m) >= baseOf(m),
   ).length;
   const partialStockCount = pendingMaterials.filter(
-    (m) => m.availableStock > 0 && m.availableStock + inTransitOf(m) < m.requiredQty,
+    (m) => m.availableStock > 0 && m.availableStock + inTransitOf(m) < baseOf(m),
   ).length;
   const noStockCount = pendingMaterials.filter(
-    (m) => m.availableStock <= 0 && inTransitOf(m) < m.requiredQty,
+    (m) => m.availableStock <= 0 && inTransitOf(m) < baseOf(m),
   ).length;
   // 无库存但已被在途覆盖（到货即可领，不用再下单）
   const inTransitCoveredCount = pendingMaterials.filter(
-    (m) => m.availableStock <= 0 && inTransitOf(m) >= m.requiredQty,
+    (m) => m.availableStock <= 0 && inTransitOf(m) >= baseOf(m),
   ).length;
   const totalInTransitQty = pendingMaterials.reduce((sum, m) => sum + inTransitOf(m), 0);
   // 本次真正可动作的行（有库存可领 或 仍有净缺口需下单）
   const actionableCount = pendingMaterials.filter(
-    (m) => m.availableStock > 0 || m.requiredQty - inTransitOf(m) > 0,
+    (m) => baseOf(m) > 0 && (m.availableStock > 0 || baseOf(m) - inTransitOf(m) > 0),
   ).length;
 
   const activePickings = pickingRecords.filter((p) => p.status !== 'cancelled');

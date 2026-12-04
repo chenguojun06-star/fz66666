@@ -45,16 +45,30 @@ const StockStatusCell: React.FC<{
     );
   }
 
+  // D-926：在途提醒。库存不够但有在途时，要明确告诉人「已经在路上了」，
+  // 否则只会看到一个红/橙色标签，误以为必须马上下单。
+  const inTransit = Number((record as any).inTransitQty || 0);
+  const eta = String((record as any).inTransitEta || '');
+  const inTransitText = inTransit > 0
+    ? `在途 ${inTransit}${record.unit || ''}${eta ? ` · 预计 ${eta}` : ''}`
+    : '';
+
   // D-922：库存不足/无库存时给「去采购」出口。
-  // 原来这里只显示一个红/橙色标签，用户不知道该去哪把料补上。
-  // 只对「库存不足 / 无库存」出按钮：未填用量（no_usage）该先去补用量，不是去采购。
-  const needPurchase = (status === 'insufficient' || status === 'none') && !!onGoPurchase && !disabled;
+  // D-926：但如果「需采购」已被在途覆盖（requiredPurchase = 0），就不再引导下单。
+  const stillNeedPurchase = (record.requiredPurchase == null || Number(record.requiredPurchase) > 0);
+  const needPurchase = (status === 'insufficient' || status === 'none')
+    && !!onGoPurchase && !disabled && stillNeedPurchase;
 
   return (
     <Space direction="vertical" size={2} style={{ lineHeight: 1.4 }}>
       <Tag color={config.color} style={{ margin: 0 }}>{config.text}</Tag>
       {stockText && (
         <span className="u-fs-12px" style={{ color: 'var(--color-text-secondary)' }}>{stockText}</span>
+      )}
+      {inTransitText && (
+        <Tooltip title="该款式的样衣采购已下单、尚未到货，到货后即可领取">
+          <span className="u-fs-12px u-fw-500" style={{ color: 'var(--color-primary)' }}>{inTransitText}</span>
+        </Tooltip>
       )}
       {needPurchase && (
         <Tooltip title="跳转到该款式的样衣采购，先采购入库再来领取">
