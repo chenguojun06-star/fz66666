@@ -696,10 +696,22 @@ public class MaterialPurchaseStatusHelper {
         // 大于已到货量时精确回写（否则 2.04 米只到货 2 米却被 D-273 兜底成"全到齐"）；
         // 未带数量或不大于已到货量时维持 D-273 兜底口径。
         BigDecimal directUseQty = directUseFromArrival ? parseMovementQuantity(body) : null;
-        if (directUseQty != null && directUseQty.compareTo(currentArrived) > 0) {
+        // D-925：已有实物证据（到货量或已领用量）时，确认完成**不得把到货量虚增到采购量**。
+        // 仓库路径下 arrivedQuantity 恒为 0、usedQuantity 才是实物事实，旧逻辑「arrived=0 就
+        // 回写 pq」会把「领了 1 米」的采购单记成「到货 100 米」：成本按 100 米算、
+        // 到货率 100%、对账金额虚高。改为按 max(到货, 已领用) 回写真实数量。
+        // 只有到货量与已领用量都为 0（纯人工背书、无任何实物登记）时才沿用 D-273 口径。
+        BigDecimal currentUsed = purchase.getUsedQuantity() == null ? BigDecimal.ZERO : purchase.getUsedQuantity();
+        BigDecimal evidence = currentArrived.max(currentUsed).max(BigDecimal.ZERO);
+        if (directUseQty != null && directUseQty.compareTo(evidence) > 0) {
             uw.set(MaterialPurchase::getArrivedQuantity, directUseQty);
             uw.set(MaterialPurchase::getActualArrivalDate, LocalDateTime.now());
-        } else if (currentArrived.compareTo(BigDecimal.ZERO) <= 0 && pq != null && pq.compareTo(BigDecimal.ZERO) > 0) {
+        } else if (evidence.compareTo(BigDecimal.ZERO) > 0) {
+            if (evidence.compareTo(currentArrived) != 0) {
+                uw.set(MaterialPurchase::getArrivedQuantity, evidence);
+            }
+            uw.set(MaterialPurchase::getActualArrivalDate, LocalDateTime.now());
+        } else if (pq != null && pq.compareTo(BigDecimal.ZERO) > 0) {
             uw.set(MaterialPurchase::getArrivedQuantity, pq);
             uw.set(MaterialPurchase::getActualArrivalDate, LocalDateTime.now());
         }

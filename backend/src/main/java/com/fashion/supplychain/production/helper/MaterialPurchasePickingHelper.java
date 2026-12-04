@@ -543,7 +543,14 @@ public class MaterialPurchasePickingHelper {
             }
             BigDecimal pq = p.getPurchaseQuantity() != null ? p.getPurchaseQuantity() : BigDecimal.ZERO;
             BigDecimal arrived = p.getArrivedQuantity() != null ? p.getArrivedQuantity() : BigDecimal.ZERO;
-            BigDecimal inTransit = pq.subtract(arrived).max(BigDecimal.ZERO);
+            BigDecimal used = p.getUsedQuantity() != null ? p.getUsedQuantity() : BigDecimal.ZERO;
+            // D-925：实物到货口径 = max(到货量, 已领用量)。
+            // 仓库路径（自由入库 + 领料出库）不更新 arrivedQuantity，usedQuantity 才是实物事实
+            // （与 D-513 的 actualArrived 一致）。原来只减 arrived，会把「已经领走的部分」
+            // 继续算在途：采购 100、已领 100 的单子永远显示「在途 100」，
+            // 而且任何基于在途的缺货判断/到货预测都被高估。
+            BigDecimal actualArrived = arrived.max(used).max(BigDecimal.ZERO);
+            BigDecimal inTransit = pq.subtract(actualArrived).max(BigDecimal.ZERO);
             if (inTransit.compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
             }

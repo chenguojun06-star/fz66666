@@ -122,6 +122,15 @@ public class MaterialPickingOrchestrator {
             picking.setPickupType("INTERNAL");
         }
         boolean external = "EXTERNAL".equalsIgnoreCase(picking.getPickupType());
+        // D-925：防重复提交。前端虽有 loading，但双击/网关超时重试仍可能把同一笔领料发两次。
+        // 库存是原子扣减，够扣就静默扣两遍 —— 这种重复扣减事后很难发现。
+        // 同锚点 + 同领取人 + 同物料明细 15 秒内已建单，直接复用原单（幂等返回）。
+        String duplicateId = findRecentDuplicatePicking(picking, items);
+        if (duplicateId != null) {
+            log.warn("[Picking] 检测到 15 秒内重复提交，复用原领料单: pickingId={}, orderNo={}, styleNo={}",
+                    duplicateId, picking.getOrderNo(), picking.getStyleNo());
+            return Result.success(duplicateId);
+        }
         // D-920：补采购单关联。此前只有「智能领取」路径会显式 setPurchaseId，
         // 物料采购页的快捷「领取」（MaterialPickupModal）不带 purchaseId →
         // confirmPickingOutbound 里 updatePurchaseAfterOutbound 直接跳过 →
@@ -140,6 +149,12 @@ public class MaterialPickingOrchestrator {
             return Result.success(materialPurchaseOrchestrator.createPickingAndOutbound(picking, items));
         }
         String pickingId = materialPickingService.savePendingPicking(picking, items);
+        // D-925：外发领用建单后把采购单置为「待仓库出库」。
+        // 原来只有智能领取路径会置这个状态，BOM/弹窗的外发领用建单后采购单仍是 pending，
+        // 于是同一笔采购在仓库确认出库前还能被再领一次 —— 出库两次、usedQuantity 超领。
+        // 置为 warehouse_pending 后：预览里显示「待仓库出库确认」、不再可领，
+        // 取消待出库时 cancelPending 会把它恢复成 pending（已有逻辑）。
+        markPurchaseWarehousePending(picking.getPurchaseId());
         // 通知仓库人员（失败不影响领料单创建）——仅 EXTERNAL 外发领用需要仓库确认
         try {
             Long tenantId = UserContext.tenantId();
@@ -153,6 +168,106 @@ public class MaterialPickingOrchestrator {
     /** 领料单明细。 */
     public List<MaterialPickingItem> getItems(String pickingId) {
         return materialPickingService.getItemsByPickingId(pickingId);
+    }
+
+    /**
+     * D-925：重复提交检测。返回可复用的既有领料单 id，没有重复则返回 null。
+     *
+     * <p>判定条件（全部满足才算重复）：同一归属锚点、同一领取人、物料明细完全一致、
+     * 15 秒内创建、且未取消。窗口刻意取短 —— 双击和网关重试都在秒级，
+     * 取太宽会把「同一卷料分两次领」这种正常操作误判成重复。
+     */
+    private String findRecentDuplicatePicking(MaterialPicking picking, List<MaterialPickingItem> items) {
+        String signature = buildItemSignature(items);
+        if (!StringUtils.hasText(signature)) {
+            return null;
+        }
+        LambdaQueryWrapper<MaterialPicking> q = new LambdaQueryWrapper<MaterialPicking>()
+                .eq(MaterialPicking::getDeleteFlag, 0)
+                .ge(MaterialPicking::getCreateTime, java.time.LocalDateTime.now().minusSeconds(15))
+                .ne(MaterialPicking::getStatus, com.fashion.supplychain.common.constant.MaterialConstants.STATUS_CANCELLED);
+        if (StringUtils.hasText(picking.getOrderId())) {
+            q.eq(MaterialPicking::getOrderId, picking.getOrderId());
+        } else if (StringUtils.hasText(picking.getOrderNo())) {
+            q.eq(MaterialPicking::getOrderNo, picking.getOrderNo());
+        } else if (StringUtils.hasText(picking.getPatternProductionId())) {
+            q.eq(MaterialPicking::getPatternProductionId, picking.getPatternProductionId());
+        } else if (StringUtils.hasText(picking.getStyleNo())) {
+            q.eq(MaterialPicking::getStyleNo, picking.getStyleNo());
+        } else {
+            return null;
+        }
+        if (StringUtils.hasText(picking.getPickerId())) {
+            q.eq(MaterialPicking::getPickerId, picking.getPickerId());
+        }
+        q.orderByDesc(MaterialPicking::getCreateTime).last("LIMIT 5");
+        List<MaterialPicking> recent = materialPickingService.list(q);
+        if (recent == null || recent.isEmpty()) {
+            return null;
+        }
+        for (MaterialPicking p : recent) {
+            List<MaterialPickingItem> existItems = materialPickingService.getItemsByPickingId(p.getId());
+            if (signature.equals(buildItemSignature(existItems))) {
+                return p.getId();
+            }
+        }
+        return null;
+    }
+
+    /** 物料明细签名：编码|颜色|尺码|数量|单位，按字符串排序后拼接，与明细顺序无关。 */
+    private String buildItemSignature(List<MaterialPickingItem> items) {
+        if (items == null || items.isEmpty()) {
+            return null;
+        }
+        List<String> parts = new java.util.ArrayList<>(items.size());
+        for (MaterialPickingItem it : items) {
+            if (it == null) {
+                continue;
+            }
+            java.math.BigDecimal qty = it.getQuantity() == null ? java.math.BigDecimal.ZERO : it.getQuantity();
+            parts.add(String.join("|",
+                    nullToEmpty(it.getMaterialCode()),
+                    nullToEmpty(it.getColor()),
+                    nullToEmpty(it.getSize()),
+                    qty.stripTrailingZeros().toPlainString(),
+                    nullToEmpty(it.getUnit())));
+        }
+        if (parts.isEmpty()) {
+            return null;
+        }
+        java.util.Collections.sort(parts);
+        return String.join(";", parts);
+    }
+
+    private String nullToEmpty(String v) {
+        return v == null ? "" : v.trim();
+    }
+
+    /**
+     * D-925：把关联采购单从 pending 推进到 warehouse_pending（待仓库出库确认）。
+     * 用带条件的 UPDATE 保证并发安全：只有仍是 pending 的单子才会被推进，
+     * 已被别人推过/已出库的不再覆盖。失败不阻断领料单创建（领料单本身已落库）。
+     */
+    private void markPurchaseWarehousePending(String purchaseId) {
+        if (!StringUtils.hasText(purchaseId)) {
+            return;
+        }
+        try {
+            boolean updated = materialPurchaseService.lambdaUpdate()
+                    .eq(MaterialPurchase::getId, purchaseId)
+                    .eq(MaterialPurchase::getDeleteFlag, 0)
+                    .eq(MaterialPurchase::getStatus,
+                            com.fashion.supplychain.common.constant.MaterialConstants.STATUS_PENDING)
+                    .set(MaterialPurchase::getStatus,
+                            com.fashion.supplychain.common.constant.MaterialConstants.STATUS_WAREHOUSE_PENDING)
+                    .set(MaterialPurchase::getUpdateTime, java.time.LocalDateTime.now())
+                    .update();
+            if (updated) {
+                log.info("[Picking] 采购单置为待仓库出库: purchaseId={}", purchaseId);
+            }
+        } catch (Exception e) {
+            log.warn("[Picking] 推进采购单状态失败（不阻断领料单）: purchaseId={}, err={}", purchaseId, e.getMessage());
+        }
     }
 
     /**

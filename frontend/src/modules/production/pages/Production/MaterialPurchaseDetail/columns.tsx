@@ -259,7 +259,10 @@ export function buildViewColumns(deps: ViewColumnsDeps): ColumnsType<MaterialPur
         if (['cancelled', 'canceled', 'completed', 'pending'].includes(status)) {
           return <span style={{ color: 'var(--color-text-quaternary)' }}>-</span>;
         }
-        const inTransit = Math.max(0, Number(r.purchaseQuantity || 0) - Number(r.arrivedQuantity || 0));
+        // D-925：实物到货口径 = max(到货量, 已领用量)。仓库路径只累加 usedQuantity，
+        // 只减 arrived 会把已领走的部分继续算成在途（采购 100 已领 100 仍显示在途 100）。
+        const actualArrived = Math.max(Number(r.arrivedQuantity || 0), Number((r as any).usedQuantity || 0));
+        const inTransit = Math.max(0, Number(r.purchaseQuantity || 0) - actualArrived);
         if (inTransit <= 0) return <span style={{ color: 'var(--color-text-quaternary)' }}>0</span>;
         return <span className="u-fw-600" style={{ color: 'var(--color-primary)' }}>{formatMaterialQuantityWithUnit(inTransit, r.unit)}</span>;
       },
