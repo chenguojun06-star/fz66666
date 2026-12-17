@@ -1,5 +1,6 @@
 package com.fashion.supplychain.integration.sync.job;
 
+import com.fashion.supplychain.common.tenant.TenantAssert;
 import com.fashion.supplychain.integration.ecommerce.orchestration.JushuitanSyncOrchestrator;
 import com.fashion.supplychain.integration.sync.orchestration.ProductSyncOrchestrator;
 import com.fashion.supplychain.integration.sync.service.EcProductMappingService;
@@ -12,8 +13,10 @@ import com.fashion.supplychain.integration.sync.adapter.EcPlatformAdapter;
 import com.fashion.supplychain.integration.sync.adapter.EcPlatformAdapterRegistry;
 import com.fashion.supplychain.integration.sync.dto.*;
 import com.fashion.supplychain.system.entity.EcPlatformConfig;
+import com.fashion.supplychain.system.entity.Tenant;
 import com.fashion.supplychain.system.service.BackendActionFlagService;
 import com.fashion.supplychain.system.service.BackendActionFlagService.BackendActionKey;
+import com.fashion.supplychain.system.service.TenantService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -55,6 +58,9 @@ public class EcSyncJob {
 
     @Autowired
     private JushuitanSyncOrchestrator jushuitanSyncOrchestrator;
+
+    @Autowired
+    private TenantService tenantService;
 
     /** 后端动作类开关服务：库存自动同步到平台受 AUTO_EC_STOCK_SYNC 开关控制（用户诉求：怕出问题，不要自动） */
     @Autowired
@@ -113,12 +119,30 @@ public class EcSyncJob {
     @Scheduled(cron = "0 0 2 * * ?")
     public void logisticsAnomalyScanJob() {
         log.info("[定时扫描] 物流异常扫描开始");
+        List<Tenant> tenants;
         try {
-            int count = logisticsAnomalyOrchestrator.scanAnomalies();
-            log.info("[定时扫描] 物流异常扫描完成，发现{}条异常", count);
+            tenants = tenantService.list();
         } catch (Exception e) {
-            log.warn("[定时扫描] 物流异常扫描失败", e);
+            log.warn("[定时扫描] 获取租户列表失败", e);
+            return;
         }
+        int totalAnomalies = 0;
+        int failedTenants = 0;
+        for (Tenant tenant : tenants) {
+            if (tenant == null || tenant.getId() == null) continue;
+            try {
+                // 扫描编排器要求按租户隔离上下文（TenantAssert.assertTenantContext + 订单按 tenantId 过滤）
+                TenantAssert.bindTenantForTask(tenant.getId(), "logistics-anomaly-scan");
+                totalAnomalies += logisticsAnomalyOrchestrator.scanAnomalies();
+            } catch (Exception e) {
+                failedTenants++;
+                log.warn("[定时扫描] 租户{}物流异常扫描失败", tenant.getId(), e);
+            } finally {
+                TenantAssert.clearTenantContext();
+            }
+        }
+        log.info("[定时扫描] 物流异常扫描完成，租户数={}，发现{}条异常，失败租户={}",
+                tenants.size(), totalAnomalies, failedTenants);
     }
 
     /**

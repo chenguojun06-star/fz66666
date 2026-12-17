@@ -25,6 +25,10 @@ public class AiCostTrackingOrchestrator {
             "deepseek-flash", new BigDecimal("0.00014")
     );
 
+    /** 模型缺失（配额拦截 / 异常结果无 model/provider）时的归一值，避免 null key 命中 Map.of 抛 NPE */
+    private static final String UNKNOWN_MODEL = "unknown";
+    private static final BigDecimal DEFAULT_PRICE_PER_K = new BigDecimal("0.00020");
+
     @Autowired private AiCostTrackingMapper costTrackingMapper;
 
     /**
@@ -45,9 +49,19 @@ public class AiCostTrackingOrchestrator {
             boolean success,
             String errorMessage) {
 
+        public InferenceCost {
+            // 配额/异常结果可能既没有 model 也没有 provider，统归 unknown 后再记账
+            modelName = normalizeModelName(modelName);
+            if (scene == null || scene.isBlank()) {
+                scene = "unknown";
+            }
+        }
+
         public static InferenceCost of(IntelligenceInferenceResult r, String scene) {
+            String model = r.getModel() != null && !r.getModel().isBlank()
+                    ? r.getModel() : r.getProvider();
             return new InferenceCost(
-                    r.getModel() != null ? r.getModel() : r.getProvider(),
+                    model,
                     scene,
                     r.getPromptTokens(),
                     r.getCompletionTokens(),
@@ -169,8 +183,14 @@ public class AiCostTrackingOrchestrator {
         return BigDecimal.valueOf(v).setScale(4, RoundingMode.HALF_UP).doubleValue();
     }
 
+    private static String normalizeModelName(String modelName) {
+        return (modelName == null || modelName.isBlank()) ? UNKNOWN_MODEL : modelName.trim();
+    }
+
     private BigDecimal calculateCost(String modelName, int promptTokens, int completionTokens) {
-        BigDecimal pricePerK = MODEL_PRICING.getOrDefault(modelName, new BigDecimal("0.00020"));
+        // 修复：Map.of 不可变 Map 的 getOrDefault(null, ...) 会直接抛 NPE（modelName 缺失时成本记录必炸）
+        String safeModel = normalizeModelName(modelName);
+        BigDecimal pricePerK = MODEL_PRICING.getOrDefault(safeModel, DEFAULT_PRICE_PER_K);
         return pricePerK.multiply(new BigDecimal(promptTokens + completionTokens))
                 .divide(new BigDecimal("1000"), 6, RoundingMode.HALF_UP);
     }

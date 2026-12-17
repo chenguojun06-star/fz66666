@@ -69,11 +69,25 @@ public class DataConsistencyPatrolJob {
             return;
         }
         log.info("[DataConsistencyPatrol] 系统问题巡检开始");
+        UserContext previous = UserContext.get();
         try {
+            // SystemIssueCollectorOrchestrator.collect() 做全局统计查询，要求超管上下文；
+            // 定时线程没有请求上下文，必须显式构造，否则每次巡检都会被拒绝。
+            UserContext systemCtx = new UserContext();
+            systemCtx.setUserId("system");
+            systemCtx.setUsername("SYSTEM_TASK:system-issue-patrol");
+            systemCtx.setSuperAdmin(true);
+            UserContext.set(systemCtx);
             systemIssueCollectorOrchestrator.collect();
             log.info("[DataConsistencyPatrol] 系统问题巡检完成");
         } catch (Exception e) {
             log.warn("[DataConsistencyPatrol] 系统问题巡检失败: {}", e.getMessage());
+        } finally {
+            if (previous != null) {
+                UserContext.set(previous);
+            } else {
+                UserContext.clear();
+            }
         }
     }
 

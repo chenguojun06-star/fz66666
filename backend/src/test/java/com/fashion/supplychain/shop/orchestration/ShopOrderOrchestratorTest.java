@@ -339,6 +339,11 @@ class ShopOrderOrchestratorTest {
         verify(finishedWarehouseOperationOrchestrator, times(1)).freeOutbound(any());
         verify(shopOrderItemMapper, times(1)).insert(any(ShopOrderItem.class));
 
+        // D-811：订单明细必须落 style_id，否则销量统计/改款号后关联会断链
+        ArgumentCaptor<ShopOrderItem> itemCaptor = ArgumentCaptor.forClass(ShopOrderItem.class);
+        verify(shopOrderItemMapper).insert(itemCaptor.capture());
+        assertEquals(1L, itemCaptor.getValue().getStyleId());
+
         ArgumentCaptor<Receivable> rc = ArgumentCaptor.forClass(Receivable.class);
         verify(receivableOrchestrator).create(rc.capture());
         assertEquals(0, rc.getValue().getAmount().compareTo(new BigDecimal("300")));

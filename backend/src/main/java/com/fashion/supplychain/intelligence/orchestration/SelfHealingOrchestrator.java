@@ -17,7 +17,6 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.context.annotation.Lazy;
 
 /**
@@ -104,9 +103,12 @@ public class SelfHealingOrchestrator {
             int total = o.getOrderQuantity() != null ? o.getOrderQuantity() : 0;
             int completed = o.getCompletedQuantity() != null ? o.getCompletedQuantity() : 0;
             int progress = o.getProductionProgress() != null ? o.getProductionProgress() : 0;
-            if (total > 0) {
-                int expected = (int) ((completed * 100.0) / total);
-                if (Math.abs(expected - progress) > 10) {
+            // 与 repairProgressConsistency 的 D-772 口径保持一致：
+            // completed_quantity 是入库合格数，天然滞后于工序进度（completed=0 但工序已推进属正常）。
+            // 只有「入库反推的下界明显高于当前进度」才说明进度漏记；progress 领先 expected 不报警。
+            if (total > 0 && completed > 0) {
+                int expected = Math.min(100, (int) ((completed * 100.0) / total));
+                if (expected - progress > 10) {
                     inconsistent++;
                 }
             }
@@ -117,7 +119,7 @@ public class SelfHealingOrchestrator {
             item.setDescription("所有进行中订单进度数据一致");
         } else {
             item.setResult("warning");
-            item.setDescription(String.format("%d 个订单进度偏差超过10%%", inconsistent));
+            item.setDescription(String.format("%d 个订单进度落后入库反推下界超过10%%", inconsistent));
         }
         item.setAffectedOrders(inconsistent);
         return item;
@@ -236,8 +238,11 @@ public class SelfHealingOrchestrator {
      * 诊断 + 一键修复所有可自动修复的问题。
      * <p>当前可自动修复：进度不一致（重算 productionProgress）、完工状态遗漏（标记 COMPLETED）。
      * 幽灵扫码和数量溢出需人工介入，仅标记。</p>
+     *
+     * <p>刻意不包在一个大事务里：每个关单动作本身在 {@code ProductionOrderOrchestrator}
+     * 的事务里独立提交；若外层套事务并 catch 关单异常，Spring 会把外层事务标记
+     * rollback-only，导致其它已修项一起回滚且接口抛 UnexpectedRollbackException。</p>
      */
-    @Transactional(rollbackFor = Exception.class)
     public SelfHealingResponse repair() {
         TenantAssert.assertTenantContext();
         Long tenantId = UserContext.tenantId();
@@ -338,12 +343,12 @@ public class SelfHealingOrchestrator {
             int completed = o.getCompletedQuantity() != null ? o.getCompletedQuantity() : 0;
             if (total > 0 && completed >= total) {
                 try {
-                    productionOrderOrchestrator.closeOrder(o.getId(), "self_healing", "自愈修复-完工自动关单", false);
+                    productionOrderOrchestrator.closeOrderForSelfHealing(o.getId(), "自愈修复-完工自动关单");
                     fixed++;
                     log.info("[自愈修复] 订单 {} 完工件数 {}/{} 通过closeOrder关单", o.getOrderNo(), completed, total);
                 } catch (Exception e) {
                     skipped++;
-                    log.warn("[自愈修复] 订单 {} closeOrder失败(可能不满足90%阈值): {}", o.getOrderNo(), e.getMessage());
+                    log.warn("[自愈修复] 订单 {} closeOrder失败(可能不满足关单条件): {}", o.getOrderNo(), e.getMessage());
                 }
             }
         }
@@ -351,6 +356,9 @@ public class SelfHealingOrchestrator {
         if (fixed == 0 && skipped == 0) {
             item.setResult("ok");
             item.setDescription("无异常状态订单");
+        } else if (fixed == 0) {
+            item.setResult("warning");
+            item.setDescription(String.format("%d 个完工订单未满足关单条件，需人工处理", skipped));
         } else {
             item.setResult("fixed");
             String desc = String.format("已通过closeOrder关闭 %d 个已完工订单", fixed);

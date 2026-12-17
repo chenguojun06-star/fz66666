@@ -593,6 +593,7 @@ public class ShopOrderOrchestrator {
             ShopOrderItem oi = new ShopOrderItem();
             oi.setSkuId(sku.getId());
             oi.setSkuCode(sku.getSkuCode());
+            oi.setStyleId(style.getId());
             oi.setStyleNo(sku.getStyleNo());
             oi.setStyleName(style.getStyleName());
             oi.setColor(sku.getColor());

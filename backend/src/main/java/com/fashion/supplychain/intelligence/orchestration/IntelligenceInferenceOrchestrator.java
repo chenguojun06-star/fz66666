@@ -974,16 +974,8 @@ public class IntelligenceInferenceOrchestrator {
         // 个别兼容网关（LiteLLM 等）可能不透传 usage，那种情况会回退估算。
         // 分析缓存命中率时请只统计 usage 口径的行，不要把估算行当成「0 命中」。
         if (aiCostTrackingOrchestrator != null) {
-            aiCostTrackingOrchestrator.recordAsync(new AiCostTrackingOrchestrator.InferenceCost(
-                    result.getModel() != null ? result.getModel() : result.getProvider(),
-                    scene,
-                    promptForAccounting,
-                    completionForAccounting,
-                    result.getPromptCacheHitTokens(),
-                    result.getPromptCacheMissTokens(),
-                    (int) result.getLatencyMs(),
-                    result.isSuccess(),
-                    result.getErrorMessage()));
+            aiCostTrackingOrchestrator.recordAsync(
+                    AiCostTrackingOrchestrator.InferenceCost.of(result, scene));
         }
     }
 
@@ -1163,16 +1155,8 @@ public class IntelligenceInferenceOrchestrator {
         // 系统对「钱花在哪」完全失明。本类是所有推理结果唯一的收口点，在这里补记一次，
         // 才能做到 100% 归因（Router 侧保留，重复行由 scene+traceId 区分，不影响汇总）。
         if (aiCostTrackingOrchestrator != null) {
-            aiCostTrackingOrchestrator.recordAsync(new AiCostTrackingOrchestrator.InferenceCost(
-                    result.getModel() != null ? result.getModel() : result.getProvider(),
-                    scene,
-                    result.getPromptTokens(),
-                    result.getCompletionTokens(),
-                    result.getPromptCacheHitTokens(),
-                    result.getPromptCacheMissTokens(),
-                    (int) result.getLatencyMs(),
-                    result.isSuccess(),
-                    result.getErrorMessage()));
+            aiCostTrackingOrchestrator.recordAsync(
+                    AiCostTrackingOrchestrator.InferenceCost.of(result, scene));
         }
     }
 

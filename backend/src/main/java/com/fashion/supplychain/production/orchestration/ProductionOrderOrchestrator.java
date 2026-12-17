@@ -573,6 +573,23 @@ public class ProductionOrderOrchestrator {
         if (!CLOSE_SOURCE_MY_ORDERS.equals(src) && !CLOSE_SOURCE_PRODUCTION_PROGRESS.equals(src)) {
             throw new AccessDeniedException("仅允许在我的订单或工序跟进完成");
         }
+        return closeOrderInternal(id, remark, specialClose);
+    }
+
+    /**
+     * 自愈修复专用关单入口。
+     *
+     * <p>外部 /production/order/close 入口仍只接受「我的订单 / 工序跟进」两个来源，
+     * 不能通过伪造 sourceModule 绕过来源校验（包含 "self_healing"）；自愈内部走此方法。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public ProductionOrder closeOrderForSelfHealing(String id, String remark) {
+        TenantAssert.assertTenantContext();
+        assertOrderBelongsToCurrentTenant(id, "自愈修复关单");
+        return closeOrderInternal(id, remark, false);
+    }
+
+    private ProductionOrder closeOrderInternal(String id, String remark, boolean specialClose) {
         ProductionOrder result;
         if (distributedLockService == null) {
             result = financeOrchestrationService.closeOrder(id, specialClose);
