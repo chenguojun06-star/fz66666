@@ -168,15 +168,11 @@ const AttendanceAdminPage: React.FC = () => {
           userId: overrides?.userId ?? userIdFilter,
           status: overrides?.status ?? statusFilter,
         };
-        const res: any = await attendanceApi.adminList(params);
-        if (res?.code === 200) {
-          const data: AdminListResp = res.data;
-          setRecords(data?.records || []);
-          setStats(data?.stats || null);
-          setTotal(data?.total || 0);
-        } else {
-          message.error(res?.message || '加载考勤列表失败');
-        }
+        // attendanceApi 已解包信封，直接返回 AdminListResp（失败会抛错，由 catch 兜底）
+        const data: AdminListResp = await attendanceApi.adminList(params);
+        setRecords(data?.records || []);
+        setStats(data?.stats || null);
+        setTotal(data?.total || 0);
       } catch (err: unknown) {
         const errMsg = err instanceof Error ? err.message : '网络异常';
         message.error(`加载考勤列表失败: ${errMsg}`);
@@ -439,13 +435,12 @@ const AttendanceAdminPage: React.FC = () => {
     setExporting(true);
     try {
       // 拉取当前筛选条件下的全量数据
-      const res: any = await attendanceApi.adminList({
+      const data: AdminListResp = await attendanceApi.adminList({
         startDate: dateRange[0].format('YYYY-MM-DD'),
         endDate: dateRange[1].format('YYYY-MM-DD'),
         userId: userIdFilter,
         status: statusFilter,
       });
-      const data: AdminListResp = res?.data;
       const exportRecords: AttendanceRecord[] = data?.records || [];
       if (exportRecords.length === 0) {
         message.warning('当前筛选条件下没有可导出的数据');
@@ -650,14 +645,10 @@ const SupplementModal: React.FC<SupplementModalProps> = ({ open, userOptions, on
         clockOutTime: values.clockOutTime ? values.clockOutTime.format('YYYY-MM-DD HH:mm') : undefined,
         remark: values.remark,
       };
-      const res: any = await attendanceApi.supplement(payload);
-      if (res?.code === 200) {
-        message.success(res.data?.message || '补录成功');
-        form.resetFields();
-        onSuccess();
-      } else {
-        message.error(res?.message || '补录失败');
-      }
+      const res = await attendanceApi.supplement(payload);
+      message.success(res?.message || '补录成功');
+      form.resetFields();
+      onSuccess();
     } catch (err: any) {
       if (err?.errorFields) return; // 表单校验错误
       const errMsg = err instanceof Error ? err.message : '网络异常';
@@ -771,13 +762,9 @@ const AdjustModal: React.FC<AdjustModalProps> = ({ open, record, onCancel, onSuc
         clockOutTime: values.clockOutTime ? values.clockOutTime.format('YYYY-MM-DD HH:mm') : undefined,
         remark: values.remark,
       };
-      const res: any = await attendanceApi.adjust(payload);
-      if (res?.code === 200) {
-        message.success(res.data?.message || '修改成功');
-        onSuccess();
-      } else {
-        message.error(res?.message || '修改失败');
-      }
+      const res = await attendanceApi.adjust(payload);
+      message.success(res?.message || '修改成功');
+      onSuccess();
     } catch (err: any) {
       if (err?.errorFields) return;
       const errMsg = err instanceof Error ? err.message : '网络异常';
@@ -845,13 +832,9 @@ const CancelModal: React.FC<CancelModalProps> = ({ open, record, onCancel, onSuc
     if (!record) return;
     setSubmitting(true);
     try {
-      const res: any = await attendanceApi.cancel({ id: record.id, reason });
-      if (res?.code === 200) {
-        message.success(res.data?.message || '作废成功');
-        onSuccess();
-      } else {
-        message.error(res?.message || '作废失败');
-      }
+      const res = await attendanceApi.cancel({ id: record.id, reason });
+      message.success(res?.message || '作废成功');
+      onSuccess();
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : '网络异常';
       message.error(`作废失败: ${errMsg}`);
@@ -914,14 +897,10 @@ const BatchLeaveModal: React.FC<BatchLeaveModalProps> = ({ open, userOptions, on
         leaveType: values.leaveType,
         remark: values.remark,
       };
-      const res: any = await attendanceApi.batchLeave(payload);
-      if (res?.code === 200) {
-        message.success(res.data?.message || '标记完成');
-        form.resetFields();
-        onSuccess();
-      } else {
-        message.error(res?.message || '标记失败');
-      }
+      const res = await attendanceApi.batchLeave(payload);
+      message.success(res?.message || '标记完成');
+      form.resetFields();
+      onSuccess();
     } catch (err: any) {
       if (err?.errorFields) return;
       const errMsg = err instanceof Error ? err.message : '网络异常';
