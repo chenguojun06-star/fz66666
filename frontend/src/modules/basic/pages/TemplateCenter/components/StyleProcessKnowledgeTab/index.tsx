@@ -48,20 +48,22 @@ const StyleProcessKnowledgeTab: React.FC<StyleProcessKnowledgeTabProps> = ({
         (cat ?? categoryRef.current) || undefined,
         (diff ?? difficultyRef.current) || undefined,
       );
-      const result = res as unknown as { code: number; data: ProcessKnowledgeResponse };
-      if (result.code === 200 && result.data) {
-        setItems(result.data.items || []);
-        setGroupedItems(result.data.groupedItems || []);
+      // service 已解包：直接返回 ProcessKnowledgeResponse（兼容旧信封 res.data）
+      const raw = res as unknown as { code?: number; data?: ProcessKnowledgeResponse };
+      const result = raw?.data ?? (res as unknown as ProcessKnowledgeResponse);
+      if (result) {
+        setItems(result.items || []);
+        setGroupedItems(result.groupedItems || []);
         setStats({
-          totalProcessTypes: result.data.totalProcessTypes,
-          totalStyles: result.data.totalStyles,
-          totalRecords: result.data.totalRecords,
+          totalProcessTypes: result.totalProcessTypes,
+          totalStyles: result.totalStyles,
+          totalRecords: result.totalRecords,
         });
-        if (result.data.categoryOptions) {
-          setCategoryOptions(result.data.categoryOptions);
+        if (result.categoryOptions) {
+          setCategoryOptions(result.categoryOptions);
         }
-        if (result.data.difficultyOptions) {
-          setDifficultyOptions(result.data.difficultyOptions);
+        if (result.difficultyOptions) {
+          setDifficultyOptions(result.difficultyOptions);
         }
       }
     } catch {

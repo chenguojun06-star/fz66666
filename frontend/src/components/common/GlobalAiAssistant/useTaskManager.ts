@@ -61,7 +61,8 @@ export function useTaskManager() {
     const personalRes = results[0].status === 'fulfilled' ? results[0].value : null;
     const pendingRes = results[1].status === 'fulfilled' ? results[1].value : null;
 
-    const personalRows = personalRes?.data?.rows;
+    // service 已解包：getMyTasks 直接返回 { rows, total }（兼容旧信封）
+    const personalRows = personalRes?.rows ?? personalRes?.data?.rows;
     const personalTasks: TaskItem[] = Array.isArray(personalRows)
       ? personalRows.map((t: any) => ({ ...t, source: 'personal' as const }))
       : [];

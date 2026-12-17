@@ -131,7 +131,8 @@ export function useAiChat(antdMessage: ReturnType<typeof import('antd').App.useA
     setDownloadingType(type);
     try {
       const resp = await intelligenceApi.getProfessionalReportPreview(type);
-      const previewData = (resp as any)?.data?.data || (resp as any)?.data;
+      // service 已解包：直接返回 ReportPreviewData（兼容旧信封 resp.data）
+      const previewData = (resp as any)?.data?.data || (resp as any)?.data || resp;
       const insightText = buildReportInsight(label, previewData);
       setMessages(prev => [...prev, {
         id: `report-${Date.now()}`,
@@ -225,8 +226,9 @@ export function useAiChat(antdMessage: ReturnType<typeof import('antd').App.useA
   const handleShowAgentTrace = useCallback(async (commandId?: string) => {
     if (!commandId) return;
     try {
-      const res = await intelligenceApi.getAiAgentTraceDetail(commandId) as unknown as { data?: { data?: { logs?: AiTraceCardData['logs']; count?: number } } };
-      const data = res?.data?.data;
+      const res = await intelligenceApi.getAiAgentTraceDetail(commandId) as unknown as { data?: { logs?: AiTraceCardData['logs']; count?: number }; logs?: AiTraceCardData['logs']; count?: number };
+      // service 已解包：直接返回 { commandId, logs, count }（兼容旧信封）
+      const data = (res?.data ?? res) as { logs?: AiTraceCardData['logs']; count?: number } | undefined;
       setMessages(prev => [...prev, {
         id: `trace-${commandId}-${Date.now()}`, role: 'ai' as const,
         text: '这是刚才这次处理的执行过程，我帮你整理成步骤了。',

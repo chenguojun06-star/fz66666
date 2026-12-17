@@ -42,8 +42,10 @@ export const useStyleProcessAi = ({ styleId, data, editMode, enterEdit }: UseSty
     hintTimerRef.current[rowId] = setTimeout(async () => {
       setPriceHintLoading(prev => ({ ...prev, [rowId]: true }));
       try {
+        // service 已解包：直接返回提示对象（兼容旧信封）
         const res = await intelligenceApi.getProcessPriceHint(processName.trim(), standardTime) as any;
-        if (res?.code === 200 && res.data?.usageCount > 0) setPriceHints(prev => ({ ...prev, [rowId]: res.data as ProcessPriceHintResponse }));
+        const hint = res?.data ?? res;
+        if (hint && hint.usageCount > 0) setPriceHints(prev => ({ ...prev, [rowId]: hint as ProcessPriceHintResponse }));
         else setPriceHints(prev => ({ ...prev, [rowId]: null }));
       } catch { setPriceHints(prev => ({ ...prev, [rowId]: null })); } finally { setPriceHintLoading(prev => ({ ...prev, [rowId]: false })); }
     }, 600);
@@ -52,9 +54,10 @@ export const useStyleProcessAi = ({ styleId, data, editMode, enterEdit }: UseSty
   const handleAiTemplate = useCallback(async (setData: React.Dispatch<React.SetStateAction<StyleProcessWithSizePrice[]>>) => {
     setAiLoading(true);
     try {
+      // service 已解包：直接返回模板对象（兼容旧信封）
       const res = await intelligenceApi.getProcessTemplate(aiCategory, String(styleId)) as any;
-      const respData = res?.data as ProcessTemplateResponse | undefined;
-      if (res?.code === 200 && Array.isArray(respData?.processes) && respData!.processes.length > 0) {
+      const respData = (res?.data ?? res) as ProcessTemplateResponse | undefined;
+      if (Array.isArray(respData?.processes) && respData!.processes.length > 0) {
         const incoming: ProcessTemplateItem[] = respData!.processes;
         const grouped: ProcessTemplateGroup[] = respData!.groupedProcesses || [];
         setAiOpen(false);

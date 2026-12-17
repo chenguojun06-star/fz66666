@@ -150,8 +150,10 @@ const AiAgentTraceCenter: React.FC = () => {
     setDetailOpen(true);
     setDetailLoading(true);
     try {
-      const resp = await intelligenceApi.getAiAgentTraceDetail(commandId) as unknown as { code?: number; data?: { commandId?: string; logs?: TraceRow[]; count?: number } };
-      setDetail(resp?.data ?? { commandId, logs: [], count: 0 });
+      const resp = await intelligenceApi.getAiAgentTraceDetail(commandId) as unknown as { code?: number; data?: { commandId?: string; logs?: TraceRow[]; count?: number }; commandId?: string; logs?: TraceRow[]; count?: number };
+      // service 已解包：直接返回 { commandId, logs, count }（兼容旧信封）
+      const d = resp?.data ?? resp;
+      setDetail(d && typeof d === 'object' ? d : { commandId, logs: [], count: 0 });
       setSearchParams(commandId ? { commandId } : {});
     } finally {
       setDetailLoading(false);

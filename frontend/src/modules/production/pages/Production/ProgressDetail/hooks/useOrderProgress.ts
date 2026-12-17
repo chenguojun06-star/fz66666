@@ -40,10 +40,9 @@ export const useOrderProgress = ({
       if (opts?.rollbackRemark) payload.rollbackRemark = opts.rollbackRemark;
       if (opts?.rollbackToProcessName) payload.rollbackToProcessName = opts.rollbackToProcessName;
 
-      const response = await productionOrderApi.updateProgress(payload);
-      const result = response as any;
-      if (result.code === 200) {
-        message.success('进度已更新');
+      // updateProgress 已解包（成功返回 true；失败抛错由 catch 兜底）
+      await productionOrderApi.updateProgress(payload);
+      message.success('进度已更新');
 
         invalidateBoardStatsTimestamp(order.id);
 
@@ -68,9 +67,6 @@ export const useOrderProgress = ({
           }
           await fetchScanHistory(detail || order);
         }
-      } else {
-        message.error(String(result.message || '更新进度失败'));
-      }
     } catch {
       message.error('更新进度失败');
     }

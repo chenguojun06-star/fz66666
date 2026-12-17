@@ -90,15 +90,13 @@ export const useSubmitScan = ({
         const looksLikeBundleQr = parts.length >= 6 && /\d+$/.test(parts[parts.length - 1] || '');
         if (looksLikeBundleQr) {
           try {
-            const res = await productionCuttingApi.getByCode(scanCode);
-            const result = res as { code?: number; message?: string; data?: unknown };
-            if (result.code !== 200) {
-              message.error(String(result.message || '未找到对应的裁剪扎号'));
+            // service 已解包：直接返回 CuttingBundle（失败会抛错进 catch）
+            const fetched = (await productionCuttingApi.getByCode(scanCode)) as CuttingBundle | null;
+            if (!fetched) {
+              message.error('未找到对应的裁剪扎号');
               return;
             }
-            if (result.data) {
-              const fetched = result.data as CuttingBundle;
-              const fetchedOrderNo = String(fetched?.productionOrderNo || '').trim();
+            const fetchedOrderNo = String(fetched?.productionOrderNo || '').trim();
               const fetchedOrderId = String(fetched?.productionOrderId || '').trim();
               const currentOrderNo = String(activeOrder.orderNo || '').trim();
               const currentOrderId = String(activeOrder.id || '').trim();
@@ -129,10 +127,8 @@ export const useSubmitScan = ({
                 size: fetched?.size || values.size || '',
                 quantity: nextQty,
               });
-            }
           } catch {
-            // Intentionally empty
-            // 忽略错误
+            message.error('未找到对应的裁剪扎号');
           }
         }
       }

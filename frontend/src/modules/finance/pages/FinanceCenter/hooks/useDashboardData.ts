@@ -31,7 +31,8 @@ export const useDashboardData = () => {
   useEffect(() => {
     if (healthFetchedRef.current) return;
     healthFetchedRef.current = true;
-    intelligenceApi.getHealthIndex().then((res: any) => { if (res?.code === 200 && res.data) setHealthData(res.data); }).catch((e) => { console.warn('[Dashboard] 健康指数加载失败:', e?.message); });
+    // service 已解包：直接返回健康指数（兼容旧信封 res.data）
+    intelligenceApi.getHealthIndex().then((res: any) => { const d = res?.data ?? res; if (d) setHealthData(d); }).catch((e) => { console.warn('[Dashboard] 健康指数加载失败:', e?.message); });
   }, []);
 
   const loadFactories = useCallback(async () => {

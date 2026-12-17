@@ -20,15 +20,12 @@ export const fetchScanHistory = async (args: {
     return [];
   }
   try {
+    // service 已解包：后端返回分页对象 { records, total }（兼容裸数组）；失败会抛错进 catch
     const response = await productionScanApi.listByOrderId(String(order.id), { page: 1, pageSize: 1000 });
-    const result = response as any;
-    if (result.code === 200) {
-      const records = Array.isArray(result.data?.records) ? result.data.records : [];
-      setScanHistory(records);
-      return records;
-    } else if (!silent) {
-      message.error(result.message || '获取扫码记录失败');
-    }
+    const pageRecords = (response as { records?: unknown[] } | null)?.records;
+    const records = (Array.isArray(pageRecords) ? pageRecords : Array.isArray(response) ? response : []) as ScanRecord[];
+    setScanHistory(records);
+    return records;
   } catch {
     if (!silent) {
       message.error('获取扫码记录失败');
@@ -52,27 +49,24 @@ export const fetchCuttingBundles = async (args: {
   }
   setCuttingBundlesLoading(true);
   try {
+    // service 已解包：直接返回 { records, total }（兼容裸数组）；失败会抛错进 catch
     const res = await productionCuttingApi.list({
       page: 1,
       pageSize: 500,
       productionOrderId: orderId || undefined,
       productionOrderNo: orderNo || undefined,
     });
-    const result = res as any;
-    if (result.code === 200) {
-      const data = result.data;
-      const records = Array.isArray(data)
-        ? (data as CuttingBundle[])
-        : Array.isArray(data?.records)
-          ? (data.records as CuttingBundle[])
-          : Array.isArray(data?.list)
-            ? (data.list as CuttingBundle[])
-            : [];
-      records.sort((a, b) => (Number(a?.bundleNo) || 0) - (Number(b?.bundleNo) || 0));
-      setCuttingBundles(records);
-      return records;
-    }
-    message.error(result.message || '获取扎号列表失败');
+    const data = res as unknown as { records?: unknown[]; list?: unknown[] } | unknown[] | null;
+    const records = (Array.isArray(data)
+      ? data
+      : Array.isArray(data?.records)
+        ? data.records
+        : Array.isArray(data?.list)
+          ? data.list
+          : []) as CuttingBundle[];
+    records.sort((a, b) => (Number(a?.bundleNo) || 0) - (Number(b?.bundleNo) || 0));
+    setCuttingBundles(records);
+    return records;
   } catch (e: unknown) {
     message.error(e instanceof Error ? e.message : '获取扎号列表失败');
   } finally {

@@ -220,9 +220,10 @@ export function usePurchaseDetailData(
               setSampleOrderLines(styleLines);
             } else if (records[0]?.patternProductionId) {
               try {
+                // service 已解包：直接返回详情对象（兼容旧信封）
                 const patternRes = await productionPatternApi.getPatternDetail(String(records[0].patternProductionId));
-                const p = patternRes?.data as any;
-                if (patternRes?.code === 200 && p) {
+                const p = ((patternRes as any)?.data ?? patternRes) as any;
+                if (p) {
                   const patternLines = parseSizeColorMatrix(p?.sizeColorMatrix || p?.sizeColorConfig);
                   if (patternLines.length) setSampleOrderLines(patternLines);
                   if (!styleData?.styleCover && p?.coverImage) {

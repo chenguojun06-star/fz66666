@@ -74,10 +74,11 @@ export function useScanExecution({
     const values = meta.values || {};
     try {
       const response = await productionScanApi.execute(scanConfirmState.payload);
-      const result = response as Record<string, unknown>;
-      if (result.code === 200) {
+      // service 已解包：直接是后端结果 map（success / message / ...）；业务失败会抛错进 catch
+      const result = (response || {}) as Record<string, unknown>;
+      if (result.success !== false) {
         lastFailedRequestRef.current = null;
-        const serverMsg = String((result?.data as any)?.message || '').trim();
+        const serverMsg = String(result.message || '').trim();
         const exceed = serverMsg.includes('裁剪') && serverMsg.includes('超出');
         if (exceed) {
           playWarning(); // 数量超出警告音
@@ -136,7 +137,13 @@ export function useScanExecution({
     } catch (error) {
       const anyErr: any = error;
       const hasStatus = anyErr?.status != null || anyErr?.response?.status != null;
-      if (!hasStatus) {
+      // unwrapApiData 抛出的业务错误：后端 message 已透传，但无 HTTP status
+      const bizMsg = !hasStatus && anyErr instanceof Error ? String(anyErr.message || '').trim() : '';
+      if (!hasStatus && bizMsg) {
+        lastFailedRequestRef.current = null;
+        playError();
+        message.error(bizMsg.includes('裁剪') && bizMsg.includes('超出') ? '数量超出无法入库' : bizMsg);
+      } else if (!hasStatus) {
         if (attemptKey && attemptRequestId) {
           lastFailedRequestRef.current = { key: attemptKey, requestId: attemptRequestId };
         }

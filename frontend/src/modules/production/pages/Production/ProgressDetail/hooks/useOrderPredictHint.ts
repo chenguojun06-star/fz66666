@@ -55,7 +55,8 @@ export function useOrderPredictHint(
       stageName,
       currentProgress,
     }).then((resp: any) => {
-      const d = resp?.data;
+      // service 已解包：直接返回预测对象（兼容旧信封 resp.data）
+      const d = resp?.data ?? resp;
       if (d?.predictedFinishTime) {
         const h: PredictHint = {
           text: dayjs(d.predictedFinishTime).format('MM-DD'),

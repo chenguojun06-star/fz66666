@@ -96,7 +96,8 @@ const GlobalSearchModal: React.FC<Props> = ({ open, onClose }) => {
     setLoading(true);
     try {
       const resp = await globalSearchApi.search(q.trim());
-      const data = (resp as { data?: { data?: GlobalSearchResult } }).data?.data ?? null;
+      // service 已解包：直接返回 GlobalSearchResult（兼容旧信封 .data/.data）
+      const data = ((resp as any)?.data?.data ?? (resp as any)?.data ?? resp ?? null) as GlobalSearchResult | null;
       setResult(data);
       setActiveIdx(0);
     } catch {

@@ -181,11 +181,8 @@ const CuttingWorkflowEditorModal: React.FC<CuttingWorkflowEditorModalProps> = ({
     const progressWorkflowJson = JSON.stringify({ nodes, processesByNode });
     setSaving(true);
     try {
-      const res = await productionOrderApi.quickEdit({ id: orderId, progressWorkflowJson } as any);
-      if ((res as any)?.code !== 200) {
-        message.error((res as any)?.message || '保存失败');
-        return;
-      }
+      // quickEdit 已解包（成功返回订单；失败抛错进 catch）
+      await productionOrderApi.quickEdit({ id: orderId, progressWorkflowJson } as any);
       message.success('工序已保存');
       onSaved?.();
       onClose();

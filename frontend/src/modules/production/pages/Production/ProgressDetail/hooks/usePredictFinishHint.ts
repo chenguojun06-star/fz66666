@@ -46,11 +46,12 @@ export const usePredictFinishHint = (formatTime: (time: string) => string) => {
         currentProgress: progress, // 仅降级备用（后端优先读扫码记录）
       });
 
-      const result = resp as any;
-      if (Number(result?.code) !== 200) return;
+      // service 已解包：直接返回预测对象（兼容旧信封）
+      const result = ((resp as any)?.data ?? resp) as any;
+      if (!result) return;
 
-      const predictedFinishTime = String(result?.data?.predictedFinishTime || '').trim();
-      const confidence = Number(result?.data?.confidence);
+      const predictedFinishTime = String(result?.predictedFinishTime || '').trim();
+      const confidence = Number(result?.confidence);
       const timeLabel = formatTime(predictedFinishTime);
       if (!timeLabel) return;
 
@@ -59,8 +60,8 @@ export const usePredictFinishHint = (formatTime: (time: string) => string) => {
         : '';
 
       // 可选：附上件数说明（当后端返回数量时）
-      const remaining = result?.data?.remainingQuantity;
-      const total = result?.data?.totalQuantity;
+      const remaining = result?.remainingQuantity;
+      const total = result?.totalQuantity;
       const qtyHint = (remaining != null && total != null && total > 0)
         ? `，剩${remaining}件` : '';
 

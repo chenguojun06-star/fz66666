@@ -137,7 +137,8 @@ export function useProductionListData() {
   useEffect(() => {
     if (!getDynamicParentMapping()) {
       processParentMappingApi.list().then((res: any) => {
-        const data = res?.data?.data ?? res?.data ?? {};
+        // service 已解包：直接是映射对象（兼容旧信封 res.data）
+        const data = res?.data?.data ?? res?.data ?? res ?? {};
         if (data && typeof data === 'object') setDynamicParentMapping(data);
       }).catch((err) => { console.warn('[ProcessParentMapping] 加载动态映射失败:', err); });
     }

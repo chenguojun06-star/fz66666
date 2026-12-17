@@ -85,8 +85,8 @@ export const useCloseOrder = ({
     if (!pendingCloseOrder) return;
     setCloseOrderLoading(true);
     try {
-      const result = await productionOrderApi.close(pendingCloseOrder.orderId, 'productionProgress', remark || undefined, pendingCloseOrder.isSpecial);
-      if ((result as any)?.code !== 200) throw new Error((result as any)?.message || '关单失败');
+      // close 已解包（成功返回 true；失败抛错由 catch 兜底）
+      await productionOrderApi.close(pendingCloseOrder.orderId, 'productionProgress', remark || undefined, pendingCloseOrder.isSpecial);
       message.success('关单成功');
       try {
         window.dispatchEvent(new Event('order:progress:changed'));

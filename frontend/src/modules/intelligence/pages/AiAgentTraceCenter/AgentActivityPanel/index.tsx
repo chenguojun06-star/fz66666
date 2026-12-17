@@ -243,8 +243,9 @@ const AgentActivityPanel: React.FC = () => {
   const fetchData = useCallback(async () => {
     try {
       const [agentsResp, alertsResp] = await Promise.all([intelligenceApi.getAgentActivityList(), intelligenceApi.getAgentAlerts()]);
-      const agentsData: any[] = (agentsResp as any)?.data || [];
-      const alertsData = (alertsResp as any)?.data || [];
+      // service 已解包：直接返回数组（兼容旧信封 .data）
+      const agentsData: any[] = Array.isArray(agentsResp) ? agentsResp : ((agentsResp as any)?.data || []);
+      const alertsData = Array.isArray(alertsResp) ? alertsResp : ((alertsResp as any)?.data || []);
       setAgents(agentsData as AgentInfo[]);
       setIsLive(agentsData.length > 0);
       setAlerts(alertsData as AlertInfo[]);

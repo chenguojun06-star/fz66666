@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormInstance } from 'antd';
-import api, { isApiSuccess } from '@/utils/api';
+import api from '@/utils/api';
 import type { FactoryCapacityItem } from '@/services/production/productionApi';
 import { intelligenceApi } from '@/services/intelligence/intelligenceApi';
 import type { DeliveryDateSuggestionResponse, SchedulingSuggestionResponse } from '@/services/intelligence/intelligenceApi';
@@ -58,8 +58,9 @@ export function useOrderIntelligence(params: UseOrderIntelligenceParams) {
     try {
       const res = await intelligenceApi.getDeliveryDateSuggestion(factoryName, qty);
       if (deliveryRequestIdRef.current !== requestId) return; // 旧请求丢弃
-      if (isApiSuccess(res) && res?.data) {
-        setDeliverySuggestion(res.data as DeliveryDateSuggestionResponse);
+      // service 已解包：直接返回建议对象
+      if (res) {
+        setDeliverySuggestion(res as unknown as DeliveryDateSuggestionResponse);
       }
     } catch { /* 静默失败 */ } finally {
       if (deliveryRequestIdRef.current === requestId) {
@@ -82,8 +83,9 @@ export function useOrderIntelligence(params: UseOrderIntelligenceParams) {
     try {
       const res = await intelligenceApi.suggestScheduling({ styleNo, quantity: qty, deadline: deadlineStr, productCategory });
       if (schedulingRequestIdRef.current !== requestId) return; // 旧请求丢弃
-      if (isApiSuccess(res) && res?.data) {
-        setSchedulingResult(res.data as SchedulingSuggestionResponse);
+      // service 已解包：直接返回建议对象
+      if (res) {
+        setSchedulingResult(res as unknown as SchedulingSuggestionResponse);
       }
     } catch { /* 静默失败 */ } finally {
       if (schedulingRequestIdRef.current === requestId) {
@@ -137,7 +139,8 @@ export function useOrderIntelligence(params: UseOrderIntelligenceParams) {
       styleId ? api.get(`/style/quotation?styleId=${styleId}`).catch(() => null) : Promise.resolve(null),
     ]).then(([quoteSuggestionRes, quotationRes]: any[]) => {
       if (cancelled) return;
-      const suggestion = quoteSuggestionRes?.data || {};
+      // getStyleQuoteSuggestion 已解包（兼容旧信封）；quotationRes 来自 api.get 仍是信封
+      const suggestion = quoteSuggestionRes?.data ?? quoteSuggestionRes ?? {};
       const quotation = quotationRes?.data || {};
       const derivedQuotationTotalCost = Number(quotation?.totalCost)
         || (Number(quotation?.materialCost || 0) + Number(quotation?.processCost || 0) + Number(quotation?.otherCost || 0))

@@ -50,7 +50,9 @@ export default function WashLabelPrintModal({ open, onCancel, order }: Props) {
 
     productionCuttingApi.listBundles(order.id as any)
       .then((res: any) => {
-        const bundles: any[] = Array.isArray(res?.data) ? res.data : [];
+        // service 已解包：直接返回扎号数组（兼容分页对象 { records }）
+        const raw = res?.records ?? res;
+        const bundles: any[] = Array.isArray(raw) ? raw : [];
         const skuRows: SkuRow[] = [];
 
         if (bundles.length > 0) {

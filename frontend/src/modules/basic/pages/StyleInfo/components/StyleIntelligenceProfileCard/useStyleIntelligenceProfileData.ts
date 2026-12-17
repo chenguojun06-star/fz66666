@@ -62,10 +62,11 @@ export const useStyleIntelligenceProfileData = ({ style, onVisionAnalysis }: Use
         intelligenceApi.getStyleIntelligenceProfile({ styleId, styleNo }),
         styleNo ? intelligenceApi.getStyleQuoteSuggestion(styleNo) : Promise.resolve(null as any),
       ]);
-      setProfile((profileRes as any)?.data || null);
-      setQuoteSuggestion((quoteRes as any)?.data || null);
+      // service 已解包：直接返回档案对象（兼容旧信封 res.data）
+      setProfile((profileRes as any)?.data ?? (profileRes as any) ?? null);
+      setQuoteSuggestion((quoteRes as any)?.data ?? (quoteRes as any) ?? null);
       // 如果缓存中有 visionRaw，直接使用，不重复调用视觉AI
-      const profileData = (profileRes as any)?.data;
+      const profileData = (profileRes as any)?.data ?? (profileRes as any);
       if (profileData?.difficulty?.visionRaw) {
         setVisualResult({
           taskType: 'STYLE_IDENTIFY',
@@ -113,14 +114,15 @@ export const useStyleIntelligenceProfileData = ({ style, onVisionAnalysis }: Use
           : Promise.reject('无封面图'),
       ]);
       if (diffRes.status === 'fulfilled') {
-        const data = (diffRes.value as any)?.data || null;
+        // service 已解包：直接返回评估对象（兼容旧信封 res.data）
+        const data = (diffRes.value as any)?.data ?? (diffRes.value as any) ?? null;
         if (data) setLocalDifficulty(data);
       }
       if (visualRes.status === 'fulfilled') {
         const fresh = visualRes.value as VisualAIResponse;
         setVisualResult(fresh);
         const freshText = String(fresh?.summary || '').trim();
-        const diffData = diffRes.status === 'fulfilled' ? (diffRes.value as any)?.data : null;
+        const diffData = diffRes.status === 'fulfilled' ? ((diffRes.value as any)?.data ?? (diffRes.value as any)) : null;
         if (freshText) {
           onVisionAnalysisRef.current?.({
             visionRaw: freshText,

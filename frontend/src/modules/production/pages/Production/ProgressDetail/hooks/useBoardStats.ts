@@ -247,9 +247,9 @@ export const ensureBoardStatsForOrder = async ({
     if (orderNo) {
       try {
         const purchaseRes = await materialPurchaseApi.listByOrderNo(orderNo);
-        const purchaseRecords: unknown[] = (purchaseRes as any)?.code === 200
-          ? ((purchaseRes as any)?.data?.records ?? [])
-          : [];
+        // service 已解包：直接是分页对象 { records, total }（兼容旧信封）
+        const rawPurchaseRecords = (purchaseRes as any)?.records ?? (purchaseRes as any)?.data?.records;
+        const purchaseRecords: unknown[] = Array.isArray(rawPurchaseRecords) ? rawPurchaseRecords : [];
         for (const pr of purchaseRecords) {
           procureArrived += Number((pr as any)?.arrivedQuantity) || 0;
           // actualArrivalDate 全部到货时写入；部分到货时用 receivedTime（领取时间）兑雅

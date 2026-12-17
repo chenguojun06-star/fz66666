@@ -284,15 +284,11 @@ export function useProcessDetail({ message, fetchProductionList }: UseProcessDet
         processesByNode,
       });
 
-      const updateRes = await productionOrderApi.quickEdit({
+      // quickEdit 已解包（成功返回 ProductionOrder；失败抛错进 catch）
+      await productionOrderApi.quickEdit({
         id: String(record.id),
         progressWorkflowJson,
       });
-
-      if (updateRes.code !== 200) {
-        message.error(updateRes.message || '同步失败');
-        return;
-      }
 
       message.success(`已同步 ${uniqueProcesses.length} 个工序`);
       fetchProductionList();

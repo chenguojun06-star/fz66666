@@ -75,7 +75,9 @@ export function useOrderLinkTimeline({ orderId, orderNo, enabled = true }: UseOr
           productionScanApi
             .listByOrderId(orderId, { page: 1, pageSize: 200 })
             .then((res: any) => {
-              const list = (res?.data?.records || res?.data || []) as any[];
+              // service 已解包：分页对象 { records } 或裸数组
+              const raw = res?.records ?? res;
+              const list = (Array.isArray(raw) ? raw : []) as any[];
               return list.map((r, idx) => ({
                 id: `scan-${r.id ?? idx}`,
                 type: 'scan' as const,
@@ -101,7 +103,9 @@ export function useOrderLinkTimeline({ orderId, orderNo, enabled = true }: UseOr
           materialPurchaseApi
             .listByOrderNo(orderNo)
             .then((res: any) => {
-              const list = (res?.data?.records || res?.data || []) as any[];
+              // service 已解包：分页对象 { records } 或裸数组
+              const raw = res?.records ?? res;
+              const list = (Array.isArray(raw) ? raw : []) as any[];
               const out: LinkNode[] = [];
               list.forEach((p, idx) => {
                 const pid = p.id ?? idx;
@@ -144,7 +148,9 @@ export function useOrderLinkTimeline({ orderId, orderNo, enabled = true }: UseOr
           productionCuttingApi
             .listBundles(orderId)
             .then((res: any) => {
-              const list = (res?.data?.records || res?.data || []) as any[];
+              // service 已解包：直接返回扎号数组（兼容分页对象 { records }）
+              const raw = res?.records ?? res;
+              const list = (Array.isArray(raw) ? raw : []) as any[];
               return list.map((b, idx) => ({
                 id: `cutting-${b.id ?? idx}`,
                 type: 'cutting' as const,

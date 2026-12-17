@@ -71,8 +71,9 @@ export function useCommandPaletteData(open: boolean, onClose: () => void) {
     setLoading(true);
     try {
       const res = await globalSearchApi.search(q) as any;
-      if (res?.code === 200 && res?.data) {
-        const d = res.data;
+      // service 已解包：直接返回 GlobalSearchResult（兼容旧信封 res.data）
+      const d = res?.data ?? res;
+      if (d) {
         const menuResults = activeTab === 'image' ? [] : searchMenu(q);
         const flat: ResultItem[] = [
           ...menuResults,
