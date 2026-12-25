@@ -823,6 +823,12 @@ public class FinishedOutstockHelper {
         if (StringUtils.hasText(outstock.getStyleNo())) params.put("styleNo", outstock.getStyleNo());
         // 调入方确认收货：增加库存
         productSkuService.updateStock(skuCode, qty);
+        // D-932：调拨回仓同样要通知电商可售库存重算
+        try {
+            stockChangePublisher.publishAfterCommit(tenantId, skuCode, "INBOUND");
+        } catch (Exception e) {
+            log.warn("[调拨回入库] 发布库存变更事件失败: skuCode={}, err={}", skuCode, e.getMessage());
+        }
 
         // D-363e：回入库写入库记录留痕——否则对账公式（入库=库存+出库+次品）永远闭合不了，
         // 且"这批货是什么时候回来入库的"在页面上无迹可查
@@ -948,7 +954,10 @@ public class FinishedOutstockHelper {
             req.setRemark("成品出库审批通过: " + outstock.getOutstockNo());
             billAggregationOrchestrator.pushBill(req);
         } catch (Exception e) {
-            log.error("[出库账单推送失败] outstockNo={} err={}", outstock.getOutstockNo(), e.getMessage());
+            // D-932：推账单失败不再只打日志吞掉——否则审核显示成功但财务总账没有这笔应收。
+            // 抛错让审核事务回滚，用户看到明确错误后重试（pushBill 按 sourceType+sourceId 幂等）。
+            log.error("[出库账单推送失败] outstockNo={} err={}", outstock.getOutstockNo(), e.getMessage(), e);
+            throw new IllegalStateException("出库账单推送失败，请重试: " + e.getMessage(), e);
         }
     }
 

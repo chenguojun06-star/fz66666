@@ -2,6 +2,7 @@ package com.fashion.supplychain.production.orchestration;
 
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.fashion.supplychain.common.UserContext;
+import com.fashion.supplychain.integration.sync.event.StockChangePublisher;
 import com.fashion.supplychain.production.entity.ProductOutstock;
 import com.fashion.supplychain.production.service.ProductOutstockService;
 import com.fashion.supplychain.style.service.ProductSkuService;
@@ -32,6 +33,8 @@ class ProductOutstockOrchestratorGuardTest {
     private ProductOutstockService productOutstockService;
     @Mock
     private ProductSkuService productSkuService;
+    @Mock
+    private StockChangePublisher stockChangePublisher;
 
     @InjectMocks
     private ProductOutstockOrchestrator orchestrator;
@@ -133,6 +136,8 @@ class ProductOutstockOrchestratorGuardTest {
         assertThat(ok).isTrue();
         verify(productSkuService, times(1)).updateStock("ST001白M", 10);
         verify(productOutstockService, times(1)).removeById("os-1");
+        // D-932：恢复库存后必须发 INBOUND 事件通知电商可售库存重算
+        verify(stockChangePublisher, times(1)).publishAfterCommit(2L, "ST001白M", "INBOUND");
     }
 
     @Test

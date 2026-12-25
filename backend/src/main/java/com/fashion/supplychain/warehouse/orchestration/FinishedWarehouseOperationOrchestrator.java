@@ -50,6 +50,21 @@ public class FinishedWarehouseOperationOrchestrator {
     @Autowired(required = false)
     private ProductionOrderService productionOrderService;
 
+    /** D-932：库存变动后通知电商可售库存重算（此前仓库操作三处改库存都不发事件，电商库存不即时联动） */
+    @Autowired(required = false)
+    private com.fashion.supplychain.integration.sync.event.StockChangePublisher stockChangePublisher;
+
+    private void publishStockChange(Long tenantId, String skuCode, String changeType) {
+        if (stockChangePublisher == null || !StringUtils.hasText(skuCode)) {
+            return;
+        }
+        try {
+            stockChangePublisher.publishAfterCommit(tenantId, skuCode, changeType);
+        } catch (Exception e) {
+            log.warn("[StockChange] 发布库存变更事件失败: skuCode={}, type={}, err={}", skuCode, changeType, e.getMessage());
+        }
+    }
+
     private static final Set<String> VALID_SOURCE_TYPES = Set.of(
             "external_purchase", "free_inbound", "transfer_in", "return_in", "other_in", "scan_inbound",
             // D-838：对账补录。无单来源（导入/历史直写）的货补一张正规入库单，
@@ -197,6 +212,7 @@ public class FinishedWarehouseOperationOrchestrator {
         productWarehousingMapper.insert(w);
 
         if (!stockless) {
+            publishStockChange(tenantId, skuCode, "INBOUND");
             logStockChange("INBOUND", sku, beforeQty, quantity, afterQty, w.getWarehousingNo(),
                     sourceType, effectivePrice, totalAmount, traceId, userId, username, tenantId);
         }
@@ -353,6 +369,8 @@ public class FinishedWarehouseOperationOrchestrator {
         original.setReversedById(reversal.getId());
         original.setUpdateTime(LocalDateTime.now());
         productWarehousingMapper.updateById(original);
+
+        publishStockChange(tenantId, skuCode, "OUTBOUND");
 
         logStockChange("REVERSAL", sku, currentStock, -reverseQty, afterQty,
                 reversal.getWarehousingNo(), "reversal",
@@ -697,6 +715,7 @@ public class FinishedWarehouseOperationOrchestrator {
         o.setDeleteFlag(0);
         o.setTenantId(tenantId);
         productOutstockService.save(o);
+        publishStockChange(tenantId, skuCode, "OUTBOUND");
 
         logStockChange("OUTSTOCK", sku, beforeQty, -quantity, afterQty, o.getOutstockNo(),
                 outstockType, sku.getSalesPrice(), o.getTotalAmount(), traceId,

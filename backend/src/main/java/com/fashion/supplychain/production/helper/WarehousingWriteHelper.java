@@ -218,14 +218,11 @@ public class WarehousingWriteHelper {
 
     public void syncOrderCompletedQuantity(String orderId) {
         try {
-            int qualifiedSum = helper.sumQualifiedByOrderId(orderId);
-            ProductionOrder patch = new ProductionOrder();
-            patch.setId(orderId);
-            patch.setCompletedQuantity(qualifiedSum);
-            patch.setUpdateTime(LocalDateTime.now());
-            productionOrderService.updateById(patch);
+            // D-932：完成数量统一到「末道工序合格数」口径（与 30 分钟巡检 recomputeProgressFromRecords 同源），
+            // 不再写入「累计合格入库数」——此前两套公式互相覆盖，订单完成量来回跳
+            productionOrderService.recomputeProgressFromRecords(orderId);
         } catch (Exception e) {
-            log.warn("更新订单完成数量失败（不阻断入库）: orderId={}", orderId, e);
+            log.warn("重算订单进度/完成数量失败（不阻断入库）: orderId={}", orderId, e);
         }
     }
 

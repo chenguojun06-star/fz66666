@@ -62,6 +62,21 @@ public class ProductOutstockOrchestrator {
     @Autowired(required = false)
     private com.fashion.supplychain.crm.helper.OutstockReceivableHelper outstockReceivableHelper;
 
+    /** D-932：出库/冲销/删除后通知电商可售库存重算（OS 路径此前未发事件） */
+    @Autowired(required = false)
+    private com.fashion.supplychain.integration.sync.event.StockChangePublisher stockChangePublisher;
+
+    private void publishStockChange(String skuCode, String changeType) {
+        if (stockChangePublisher == null || !StringUtils.hasText(skuCode)) {
+            return;
+        }
+        try {
+            stockChangePublisher.publishAfterCommit(UserContext.tenantId(), skuCode.trim(), changeType);
+        } catch (Exception e) {
+            log.warn("[StockChange] 发布库存变更事件失败: skuCode={}, type={}, err={}", skuCode, changeType, e.getMessage());
+        }
+    }
+
     public IPage<ProductOutstock> list(Map<String, Object> params) {
         // P1 修复（铁律4 多租户隔离）：工厂账号强制隔离，只能查看自己工厂订单的出库单
         Map<String, Object> effectiveParams = params != null ? new HashMap<>(params) : new HashMap<>();
@@ -190,6 +205,9 @@ public class ProductOutstockOrchestrator {
         if (!ok) {
             return false;
         }
+        // D-932：出库成功即通知电商可售库存重算
+        publishStockChange(resolveSkuCode(outstock.getSkuCode(), outstock.getStyleNo(),
+                outstock.getColor(), outstock.getSize()), "OUTBOUND");
 
         String oid = StringUtils.hasText(outstock.getOrderId()) ? outstock.getOrderId().trim() : null;
         if (StringUtils.hasText(oid)) {
@@ -325,6 +343,7 @@ public class ProductOutstockOrchestrator {
             if (StringUtils.hasText(skuCode)) {
                 productSkuService.updateStock(skuCode, qty);
                 log.info("Restored SKU stock after outstock delete: skuCode={}, qty={}", skuCode, qty);
+                publishStockChange(skuCode, "INBOUND");
             } else {
                 log.warn("[出库删除] 出库记录缺少商品编码与color/size，跳过SKU库存恢复: id={}, styleNo={}, color={}, size={}",
                         current.getId(), current.getStyleNo(), current.getColor(), current.getSize());
@@ -426,6 +445,7 @@ public class ProductOutstockOrchestrator {
         if (reverseQty > 0 && StringUtils.hasText(skuCode)) {
             productSkuService.updateStock(skuCode, reverseQty);
             log.info("[出库冲销] 恢复SKU库存: skuCode={}, qty={}", skuCode, reverseQty);
+            publishStockChange(skuCode, "INBOUND");
         }
 
         // 2. 原记录标记 REVERSED

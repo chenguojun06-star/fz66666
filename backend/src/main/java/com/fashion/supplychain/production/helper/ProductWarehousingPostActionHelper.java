@@ -75,15 +75,10 @@ public class ProductWarehousingPostActionHelper {
             return;
         }
         try {
-            int qualifiedSum = productWarehousingService.sumQualifiedByOrderId(orderId);
-            com.fashion.supplychain.production.entity.ProductionOrder orderPatch =
-                    new com.fashion.supplychain.production.entity.ProductionOrder();
-            orderPatch.setId(orderId);
-            orderPatch.setCompletedQuantity(qualifiedSum);
-            orderPatch.setUpdateTime(LocalDateTime.now());
-            productionOrderService.updateById(orderPatch);
+            // D-932：统一到「末道工序合格数」口径，不再写入库合格数（避免两套公式互相覆盖）
+            productionOrderService.recomputeProgressFromRecords(orderId);
         } catch (Exception e) {
-            log.warn("更新订单完成数量失败: orderId={}", orderId, e);
+            log.warn("重算订单完成数量失败: orderId={}", orderId, e);
         }
     }
 
