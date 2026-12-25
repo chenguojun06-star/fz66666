@@ -331,7 +331,11 @@ public class ProductWarehousingHelper {
         try {
             LambdaQueryWrapper<ProductWarehousing> qw = new LambdaQueryWrapper<ProductWarehousing>()
                     .eq(ProductWarehousing::getOrderId, oid)
-                    .eq(ProductWarehousing::getDeleteFlag, 0);
+                    .eq(ProductWarehousing::getDeleteFlag, 0)
+                    // D-931：已冲销的入库原记录不算有效入库（否则冲销后合格入库量不减，
+                    // 可出库量/订单完成量虚高、重算库存又把冲销掉的货刷回来）
+                    .and(w -> w.isNull(ProductWarehousing::getReversalStatus)
+                            .or().ne(ProductWarehousing::getReversalStatus, "REVERSED"));
             List<ProductWarehousing> list = productWarehousingMapper.selectList(qw);
             long sum = 0;
             if (list != null) {
@@ -340,7 +344,7 @@ public class ProductWarehousingHelper {
                         continue;
                     }
                     String wt = w.getWarehousingType() == null ? "" : w.getWarehousingType().trim();
-                    if ("quality_scan_scrap".equals(wt) || "quality_scan".equals(wt)) {
+                    if ("quality_scan_scrap".equals(wt) || "quality_scan".equals(wt) || "reversal".equals(wt)) {
                         continue;
                     }
                     int q = w.getQualifiedQuantity() == null ? 0 : w.getQualifiedQuantity();
@@ -351,8 +355,10 @@ public class ProductWarehousingHelper {
             }
             return (int) Math.min(Integer.MAX_VALUE, Math.max(0, sum));
         } catch (Exception e) {
-            log.warn("sumQualifiedByOrderId failed: orderId={}, error={}", oid, e.getMessage());
-            return 0;
+            // D-931：不再异常时返回 0 —— 上层会把 0 当作「合格入库=0」回写订单完成量，
+            // 一次查询抖动就会把完成量清零。改为抛错让事务回滚/上层感知。
+            log.error("sumQualifiedByOrderId failed: orderId={}, error={}", oid, e.getMessage());
+            throw new IllegalStateException("查询订单合格入库量失败: " + e.getMessage(), e);
         }
     }
 

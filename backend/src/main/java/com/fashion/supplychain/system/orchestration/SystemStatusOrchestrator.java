@@ -50,6 +50,51 @@ public class SystemStatusOrchestrator {
     @Value("${spring.application.name:supplychain}")
     private String applicationName;
 
+    /** D-931：数据一致性巡检结果读取（修复「巡检结果只存内存无人可见」的结果黑洞） */
+    @Autowired(required = false)
+    private com.fashion.supplychain.common.monitor.DataConsistencyChecker dataConsistencyChecker;
+
+    /**
+     * 数据一致性巡检结果（超管运维面板用）。refresh=true 时立即重跑一次全量巡检。
+     */
+    public Map<String, Object> dataConsistency(boolean refresh) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (dataConsistencyChecker == null) {
+            out.put("available", false);
+            out.put("message", "数据一致性巡检器未启用");
+            return out;
+        }
+        com.fashion.supplychain.common.monitor.DataConsistencyChecker.CheckResult result =
+                refresh ? dataConsistencyChecker.runNow() : dataConsistencyChecker.getLastResult();
+        long lastCheck = dataConsistencyChecker.getLastCheckTime();
+        out.put("available", true);
+        out.put("lastCheckTime", lastCheck > 0
+                ? LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(lastCheck), java.time.ZoneId.systemDefault())
+                        .format(TS_FORMAT)
+                : null);
+        if (result == null) {
+            out.put("message", "尚未执行过巡检（每日 02:00 自动执行，可点刷新立即检查）");
+            return out;
+        }
+        out.put("hasIssues", result.hasIssues());
+        out.put("issueCount", result.totalIssues());
+        out.put("orphanRecords", result.orphanRecords);
+        out.put("isolatedRecords", result.isolatedRecords);
+        out.put("inconsistentRecords", result.inconsistentRecords);
+        List<Map<String, Object>> issues = new ArrayList<>();
+        for (com.fashion.supplychain.common.monitor.DataConsistencyChecker.Issue i : result.issues) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("table", i.table);
+            m.put("type", i.type);
+            m.put("count", i.count);
+            m.put("detail", i.detail);
+            issues.add(m);
+        }
+        out.put("issues", issues);
+        out.put("errors", result.errors);
+        return out;
+    }
+
     /** 应用启动时间（类加载时刻，Spring 单例在启动期完成加载） */
     private static final LocalDateTime START_TIME = LocalDateTime.now();
 

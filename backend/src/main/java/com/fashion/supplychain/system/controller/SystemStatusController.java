@@ -48,4 +48,13 @@ public class SystemStatusController {
     public Result<?> structureHealth() {
         return Result.success(systemStatusOrchestrator.structureHealth());
     }
+
+    /**
+     * 数据一致性巡检结果（D-931）。refresh=true 立即重跑一次全量巡检。
+     */
+    @GetMapping("/data-consistency")
+    public Result<?> dataConsistency(
+            @org.springframework.web.bind.annotation.RequestParam(required = false, defaultValue = "false") boolean refresh) {
+        return Result.success(systemStatusOrchestrator.dataConsistency(refresh));
+    }
 }

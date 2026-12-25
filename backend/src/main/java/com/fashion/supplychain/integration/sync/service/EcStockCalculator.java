@@ -82,6 +82,8 @@ public class EcStockCalculator {
         List<ProductOutstock> records = productOutstockService.list(new QueryWrapper<ProductOutstock>()
                 .eq("style_id", String.valueOf(styleId))
                 .eq("delete_flag", 0)
+                // D-931：已冲销的原销售出库不再占用电商可售额度
+                .and(w -> w.isNull("reversal_status").or().ne("reversal_status", "REVERSED"))
                 .in("outstock_type", OutstockTypeConstants.SALE_OUTSTOCK_TYPES));
         return records.stream()
                 .mapToInt(r -> r.getOutstockQuantity() != null ? r.getOutstockQuantity() : 0)

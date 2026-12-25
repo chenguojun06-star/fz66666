@@ -298,21 +298,36 @@ public class ProductOutstockOrchestrator {
             throw new NoSuchElementException("出库单不存在");
         }
 
+        // D-931：硬删除仅限「未审核、未收款、未收货、未冲销」的草稿出库单。
+        // 原实现只校验存在性：已冲销单再删会二次回补库存（凭空多库存），
+        // 已收款/已收货/已审核单被删则账实两空（应收还在或对不上）。
+        if ("REVERSED".equals(current.getReversalStatus())) {
+            throw new IllegalStateException("该出库单已冲销，不能删除（冲销已恢复库存并生成红字记录）");
+        }
+        if ("approved".equals(current.getApprovalStatus())) {
+            throw new IllegalStateException("已审核的出库单不能删除，请使用冲销功能");
+        }
+        if ("paid".equalsIgnoreCase(current.getPaymentStatus())) {
+            throw new IllegalStateException("已收款的出库单不能删除，请先在财务撤销收款或使用冲销");
+        }
+        if ("received".equals(current.getReceiveStatus())) {
+            throw new IllegalStateException("已收货的出库单不能删除，请使用冲销功能");
+        }
+
         String orderId = StringUtils.hasText(current.getOrderId()) ? current.getOrderId().trim() : null;
 
         // 恢复SKU库存（出库时扣减了，删除时要加回来）
+        // D-931：不再以 orderId 非空为前提（库存回补与订单无关，无订单出库单删了也必须回补）；
+        // 优先用记录上的 sku_code（color/size 为空的迁移补录单也能正确回补）
         int qty = current.getOutstockQuantity() != null ? current.getOutstockQuantity() : 0;
-        if (qty > 0 && StringUtils.hasText(orderId)) {
-            String styleNo = current.getStyleNo();
-            String color = current.getColor();
-            String size = current.getSize();
-            if (StringUtils.hasText(styleNo) && StringUtils.hasText(color) && StringUtils.hasText(size)) {
-                String skuCode = styleNo.trim() + color.trim() + size.trim();
+        if (qty > 0) {
+            String skuCode = resolveSkuCode(current.getSkuCode(), current.getStyleNo(), current.getColor(), current.getSize());
+            if (StringUtils.hasText(skuCode)) {
                 productSkuService.updateStock(skuCode, qty);
                 log.info("Restored SKU stock after outstock delete: skuCode={}, qty={}", skuCode, qty);
             } else {
-                log.warn("[出库删除] 出库记录缺少color/size，跳过SKU库存恢复: id={}, styleNo={}, color={}, size={}",
-                        current.getId(), styleNo, color, size);
+                log.warn("[出库删除] 出库记录缺少商品编码与color/size，跳过SKU库存恢复: id={}, styleNo={}, color={}, size={}",
+                        current.getId(), current.getStyleNo(), current.getColor(), current.getSize());
             }
         }
 
@@ -397,6 +412,10 @@ public class ProductOutstockOrchestrator {
         }
         if ("REVERSED".equals(original.getReversalStatus())) {
             throw new IllegalArgumentException("该出库记录已被冲销，不能重复操作");
+        }
+        // D-931：已收款出库单不能直接冲销（钱已收，需先在财务撤销收款，避免单边冲账）
+        if ("paid".equalsIgnoreCase(original.getPaymentStatus())) {
+            throw new IllegalStateException("已收款的出库单不能直接冲销，请先在财务撤销收款后再操作");
         }
 
         int reverseQty = original.getOutstockQuantity() != null ? original.getOutstockQuantity() : 0;
@@ -484,5 +503,16 @@ public class ProductOutstockOrchestrator {
         log.info("[出库冲销] 完成: originalId={}, reversalId={}, qty={}, reason={}",
                 original.getId(), reversalId, reverseQty, reason);
         return reversal;
+    }
+
+    /** D-931：统一商品编码解析——优先 sku_code，缺省按「款号+颜色+尺码」直拼。 */
+    private static String resolveSkuCode(String skuCode, String styleNo, String color, String size) {
+        if (StringUtils.hasText(skuCode)) {
+            return skuCode.trim();
+        }
+        if (StringUtils.hasText(styleNo) && StringUtils.hasText(color) && StringUtils.hasText(size)) {
+            return styleNo.trim() + color.trim() + size.trim();
+        }
+        return null;
     }
 }

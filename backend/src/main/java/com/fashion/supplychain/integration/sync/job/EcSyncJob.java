@@ -56,6 +56,10 @@ public class EcSyncJob {
     @Autowired
     private com.fashion.supplychain.integration.ecommerce.orchestration.EcLogisticsAnomalyOrchestrator logisticsAnomalyOrchestrator;
 
+    /** D-931：真实电商平台账单对账编排器（原先 ecommerceReconciliationJob 是空壳只打日志） */
+    @Autowired(required = false)
+    private com.fashion.supplychain.integration.ecommerce.orchestration.EcBillReconciliationOrchestrator billReconciliationOrchestrator;
+
     @Autowired
     private JushuitanSyncOrchestrator jushuitanSyncOrchestrator;
 
@@ -186,20 +190,64 @@ public class EcSyncJob {
 
     @Scheduled(cron = "0 0 3 * * ?")
     public void ecommerceReconciliationJob() {
-        log.info("[定时对账] 电商订单对账开始");
-        try {
-            List<EcSyncConfig> allConfigs = syncConfigService.list();
-            for (EcSyncConfig config : allConfigs) {
-                if (!Boolean.TRUE.equals(config.getEnabled())) continue;
-                try {
-                    log.info("[定时对账] 平台={} 对账完成", config.getPlatformCode());
-                } catch (Exception e) {
-                    log.warn("[定时对账] 平台={} 对账失败", config.getPlatformCode(), e);
-                }
-            }
-        } catch (Exception e) {
-            log.warn("[定时对账] 电商订单对账失败", e);
+        log.info("[定时对账] 电商平台账单对账开始");
+        if (billReconciliationOrchestrator == null) {
+            log.warn("[定时对账] 账单对账编排器未启用，跳过");
+            return;
         }
+        List<Tenant> tenants;
+        try {
+            tenants = tenantService.list();
+        } catch (Exception e) {
+            log.warn("[定时对账] 获取租户列表失败: {}", e.getMessage());
+            return;
+        }
+        int totalMatched = 0, totalMismatched = 0, totalMissingLocal = 0, unavailable = 0, failedTenants = 0;
+        for (Tenant tenant : tenants) {
+            if (tenant == null || tenant.getId() == null) continue;
+            try {
+                // D-931：按租户绑定上下文后调用真实对账（原实现只打印「对账完成」，无任何对账逻辑）
+                TenantAssert.bindTenantForTask(tenant.getId(), "ecommerce-reconciliation");
+                List<EcSyncConfig> configs = syncConfigService.list();
+                Set<String> platforms = new LinkedHashSet<>();
+                if (configs != null) {
+                    for (EcSyncConfig c : configs) {
+                        if (c != null && Boolean.TRUE.equals(c.getEnabled())
+                                && c.getPlatformCode() != null && !c.getPlatformCode().isBlank()) {
+                            platforms.add(c.getPlatformCode());
+                        }
+                    }
+                }
+                for (String platform : platforms) {
+                    try {
+                        com.fashion.supplychain.integration.ecommerce.orchestration.EcBillReconciliationOrchestrator.ReconcileResult r =
+                                billReconciliationOrchestrator.reconcile(platform, null);
+                        if (r == null) continue;
+                        if (r.isUnavailable()) {
+                            unavailable++;
+                            log.info("[定时对账] 租户{} 平台{} 账单源不可用: {}",
+                                    tenant.getId(), platform, r.getMessage());
+                        } else {
+                            totalMatched += r.getMatched();
+                            totalMismatched += r.getMismatched();
+                            totalMissingLocal += r.getMissingLocal();
+                            log.info("[定时对账] 租户{} 平台{} 完成: 账单{} 匹配{} 差异{} 缺本地{} 新增{}",
+                                    tenant.getId(), platform, r.getTotalBills(), r.getMatched(),
+                                    r.getMismatched(), r.getMissingLocal(), r.getNewBills());
+                        }
+                    } catch (Exception e) {
+                        log.warn("[定时对账] 租户{} 平台{} 对账失败: {}", tenant.getId(), platform, e.getMessage());
+                    }
+                }
+            } catch (Exception e) {
+                failedTenants++;
+                log.warn("[定时对账] 租户{} 对账失败: {}", tenant.getId(), e.getMessage());
+            } finally {
+                TenantAssert.clearTenantContext();
+            }
+        }
+        log.info("[定时对账] 全部完成：匹配{} 差异{} 缺本地{} 账单源不可用{} 失败租户{}",
+                totalMatched, totalMismatched, totalMissingLocal, unavailable, failedTenants);
     }
 
     private void syncStockForConfig(EcSyncConfig config) {

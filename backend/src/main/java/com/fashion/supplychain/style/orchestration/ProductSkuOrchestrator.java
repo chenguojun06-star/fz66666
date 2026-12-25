@@ -513,6 +513,16 @@ public class ProductSkuOrchestrator {
         return Math.max(0, inboundQualified - outstock);
     }
 
+    /** D-931：库存重算的归集键——优先 sku_code（唯一且不依赖 color/size 非空），缺省回落色码组合。 */
+    private static String stockAggKey(String skuCode, String styleNo, String color, String size) {
+        if (skuCode != null && !skuCode.trim().isEmpty()) {
+            return "SKU:" + skuCode.trim();
+        }
+        return "SKS:" + (styleNo == null ? "" : styleNo.trim())
+                + "|" + (color == null ? "" : color.trim())
+                + "|" + (size == null ? "" : size.trim());
+    }
+
     /**
      * 批量更新SKU颜色图片（按款号+颜色匹配）
      * @param styleId 款式ID
@@ -586,9 +596,11 @@ public class ProductSkuOrchestrator {
                     .eq(ProductWarehousing::getDeleteFlag, 0)
                     .eq(ProductWarehousing::getTenantId, tenantId)
                     .list();
+            // D-931：按 sku_code 归集（色码缺失时回落 styleNo|color|size），并排除已冲销入库
             recordMap = allRecords.stream()
-                    .collect(Collectors.groupingBy(
-                            r -> r.getStyleNo() + "|" + r.getColor() + "|" + r.getSize()));
+                    .filter(r -> !"REVERSED".equals(r.getReversalStatus()))
+                    .filter(r -> !"reversal".equals(r.getWarehousingType()))
+                    .collect(Collectors.groupingBy(r -> stockAggKey(r.getSkuCode(), r.getStyleNo(), r.getColor(), r.getSize())));
 
             // D-849：出库也要参与重算（冲销用负数记录，SUM 自然抵消）
             List<com.fashion.supplychain.production.entity.ProductOutstock> outRecords =
@@ -598,7 +610,12 @@ public class ProductSkuOrchestrator {
                             .eq(com.fashion.supplychain.production.entity.ProductOutstock::getTenantId, tenantId)
                             .list();
             for (com.fashion.supplychain.production.entity.ProductOutstock o : outRecords) {
-                String k = o.getStyleNo() + "|" + o.getColor() + "|" + o.getSize();
+                // D-931：已冲销的原记录不计（冲销红字行照常计入，净额正确）；按 sku_code 归集，
+                // 修复 color/size 为 NULL 的出库单（如迁移补录单）按色码匹配时被漏减的问题
+                if ("REVERSED".equals(o.getReversalStatus())) {
+                    continue;
+                }
+                String k = stockAggKey(o.getSkuCode(), o.getStyleNo(), o.getColor(), o.getSize());
                 outstockMap.merge(k, o.getOutstockQuantity() == null ? 0 : o.getOutstockQuantity(), Integer::sum);
             }
         }
@@ -608,9 +625,8 @@ public class ProductSkuOrchestrator {
             int inboundTotal = 0;
             int defectTotal = 0;
             int outTotal = 0;
-            // 原始查询用 .eq(field, null) 返回 0 行（SQL 中 NULL != NULL），此处保持一致
             if (sku.getStyleNo() != null && sku.getColor() != null && sku.getSize() != null) {
-                String key = sku.getStyleNo() + "|" + sku.getColor() + "|" + sku.getSize();
+                String key = stockAggKey(sku.getSkuCode(), sku.getStyleNo(), sku.getColor(), sku.getSize());
                 List<ProductWarehousing> inboundRecords = recordMap.get(key);
                 if (inboundRecords != null) {
                     for (ProductWarehousing pw : inboundRecords) {

@@ -76,7 +76,15 @@ public class ProductOutstockServiceImpl extends ServiceImpl<ProductOutstockMappe
             java.util.List<ProductOutstock> list = this.list(new LambdaQueryWrapper<ProductOutstock>()
                     .eq(ProductOutstock::getOrderId, oid)
                     .eq(ProductOutstock::getTenantId, tenantId)
-                    .eq(ProductOutstock::getDeleteFlag, 0));
+                    .eq(ProductOutstock::getDeleteFlag, 0)
+                    // D-931：冲销后原记录不算已出库（否则可出库量不释放）；
+                    // 冲销红字行、调拨出库（仓间挪货）均不占用订单可发给客户的额度。
+                    .and(w -> w.isNull(ProductOutstock::getReversalStatus)
+                            .or().ne(ProductOutstock::getReversalStatus, "REVERSED"))
+                    .and(w -> w.isNull(ProductOutstock::getOutstockType)
+                            .or().ne(ProductOutstock::getOutstockType, "transfer_out"))
+                    .and(w -> w.isNull(ProductOutstock::getOutstockType)
+                            .or().ne(ProductOutstock::getOutstockType, "reversal")));
             long sum = 0;
             if (list != null) {
                 for (ProductOutstock o : list) {
@@ -148,19 +156,23 @@ public class ProductOutstockServiceImpl extends ServiceImpl<ProductOutstockMappe
         boolean saved = this.save(outstock);
         if (saved) {
             try {
-                String styleNo = outstock.getStyleNo();
-                String color = outstock.getColor();
-                String size = outstock.getSize();
-                if (StringUtils.hasText(styleNo) && StringUtils.hasText(color) && StringUtils.hasText(size)) {
-                    String skuCode = styleNo.trim() + color.trim() + size.trim();
-                    if (!StringUtils.hasText(outstock.getSkuCode())) {
+                // D-931：优先用调用方传入的 sku_code；缺省才按「款号+颜色+尺码」直拼
+                String skuCode = outstock.getSkuCode();
+                if (!StringUtils.hasText(skuCode)) {
+                    String styleNo = outstock.getStyleNo();
+                    String color = outstock.getColor();
+                    String size = outstock.getSize();
+                    if (StringUtils.hasText(styleNo) && StringUtils.hasText(color) && StringUtils.hasText(size)) {
+                        skuCode = styleNo.trim() + color.trim() + size.trim();
                         outstock.setSkuCode(skuCode);
                         this.updateById(outstock);
                     }
-                    productSkuService.updateStock(skuCode, -qty);
+                }
+                if (StringUtils.hasText(skuCode)) {
+                    productSkuService.updateStock(skuCode.trim(), -qty);
                 } else {
-                    log.warn("[出库] 出库记录缺少color/size，跳过SKU库存扣减: id={}, styleNo={}, color={}, size={}",
-                            outstock.getId(), styleNo, color, size);
+                    log.warn("[出库] 出库记录缺少商品编码与color/size，跳过SKU库存扣减: id={}, styleNo={}, color={}, size={}",
+                            outstock.getId(), outstock.getStyleNo(), outstock.getColor(), outstock.getSize());
                 }
             } catch (Exception e) {
                 log.error("Failed to decrement stock for outstock: id={}, error={}", outstock.getId(), e.getMessage());
@@ -186,13 +198,19 @@ public class ProductOutstockServiceImpl extends ServiceImpl<ProductOutstockMappe
         for (ProductOutstock o : outstocks) {
             int qty = o.getOutstockQuantity() != null ? o.getOutstockQuantity() : 0;
             if (qty > 0) {
-                String styleNo = o.getStyleNo();
-                String color = o.getColor();
-                String size = o.getSize();
-                if (StringUtils.hasText(styleNo) && StringUtils.hasText(color) && StringUtils.hasText(size)) {
-                    String skuCode = styleNo.trim() + color.trim() + size.trim();
+                // D-931：优先 sku_code（color/size 为空的补录单也能回补）
+                String skuCode = o.getSkuCode();
+                if (!StringUtils.hasText(skuCode)) {
+                    String styleNo = o.getStyleNo();
+                    String color = o.getColor();
+                    String size = o.getSize();
+                    if (StringUtils.hasText(styleNo) && StringUtils.hasText(color) && StringUtils.hasText(size)) {
+                        skuCode = styleNo.trim() + color.trim() + size.trim();
+                    }
+                }
+                if (StringUtils.hasText(skuCode)) {
                     try {
-                        productSkuService.updateStock(skuCode, qty);
+                        productSkuService.updateStock(skuCode.trim(), qty);
                     } catch (Exception e) {
                         log.warn("[softDeleteByOrderId] SKU库存恢复失败: skuCode={}, qty={}, error={}", skuCode, qty, e.getMessage());
                     }
