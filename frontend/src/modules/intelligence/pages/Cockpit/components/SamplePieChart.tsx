@@ -43,11 +43,15 @@ const SamplePieChart: React.FC<SamplePieChartProps> = ({ mode = 'sidebar', modul
   const { dimension, getDateRange } = useTimeDimension();
   const styleLink = useStyleLink();
   const [loading, setLoading] = useState(true);
+  // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [styles, setStyles] = useState<StyleInfo[]>([]);
 
   useEffect(() => {
     const loadData = async () => {
       setLoading(true);
+      setLoadError(false);
       try {
         const { start, end } = getDateRange();
         const res = await api.get<{ code: number; data: { records?: StyleInfo[] } }>('/style/info/list', {
@@ -61,12 +65,13 @@ const SamplePieChart: React.FC<SamplePieChartProps> = ({ mode = 'sidebar', modul
         setStyles(res?.data?.records || []);
       } catch (e) {
         console.error('Load styles failed:', e);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
     void loadData();
-  }, [dimension, getDateRange]);
+  }, [dimension, getDateRange, reloadKey]);
 
   const styleList = useMemo(() => {
     return styles
@@ -157,6 +162,8 @@ const SamplePieChart: React.FC<SamplePieChartProps> = ({ mode = 'sidebar', modul
       avgTime={formatDays(stats.avgDays)}
       segments={segments}
       loading={loading}
+      error={loadError}
+      onRetry={() => setReloadKey((k) => k + 1)}
     />
   );
 };

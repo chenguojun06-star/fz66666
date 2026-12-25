@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { Empty } from 'antd';
+import { Button, Empty } from 'antd';
 import { BrandLoader } from '@/components/common/loading';
 import './PieChartCard.css';
 
@@ -29,6 +29,9 @@ export interface PieChartCardProps {
   avgTime?: string;
   segments: PieSegment[];
   loading?: boolean;
+  /** D-933：加载失败时展示明确错误态（与「暂无数据」区分开），不再静默显示为空 */
+  error?: boolean;
+  onRetry?: () => void;
   todayStats?: TodayStat[];
   extraCompletedStat?: TodayStat;
   /** stage 模式第4栏标签，默认「今日完成」 */
@@ -78,6 +81,8 @@ const PieChartCard: React.FC<PieChartCardProps> = ({
   avgTime,
   segments,
   loading = false,
+  error = false,
+  onRetry,
   todayStats,
   extraCompletedStat: _extraCompletedStat,
   todayLabel = '今日完成',
@@ -135,6 +140,14 @@ const PieChartCard: React.FC<PieChartCardProps> = ({
   }, [segments]);
 
   if (loading) return <div className="pie-card-loading"><BrandLoader size={40} /></div>;
+  if (error) {
+    return (
+      <div className="pie-card-empty" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 }}>
+        <div style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>数据加载失败（不是没有数据）</div>
+        {onRetry ? <Button size="small" onClick={onRetry}>重新加载</Button> : null}
+      </div>
+    );
+  }
   if (total === 0) return <div className="pie-card-empty"><Empty description="暂无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} /></div>;
 
   if (mode === 'sidebar') {

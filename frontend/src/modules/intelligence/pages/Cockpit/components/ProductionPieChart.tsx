@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { Empty } from 'antd';
+import { Button, Empty } from 'antd';
 import { BrandLoader } from '@/components/common/loading';
 import { useTimeDimension } from '../contexts/TimeDimensionContext';
 import { useStyleLink } from '../contexts/StyleLinkContext';
@@ -73,6 +73,9 @@ const ProductionPieChart: React.FC<ProductionPieChartProps> = ({ mode = 'sidebar
   const { dimension, getDateRange } = useTimeDimension();
   const styleLink = useStyleLink();
   const [loading, setLoading] = useState(true);
+  // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [factoryCapacity, setFactoryCapacity] = useState<FactoryCapacityItem[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -81,6 +84,7 @@ const ProductionPieChart: React.FC<ProductionPieChartProps> = ({ mode = 'sidebar
   useEffect(() => {
     const loadData = async () => {
       setLoading(true);
+      setLoadError(false);
       try {
         const { start, end } = getDateRange();
         const [ordersRes, factoryRes] = await Promise.all([
@@ -98,12 +102,13 @@ const ProductionPieChart: React.FC<ProductionPieChartProps> = ({ mode = 'sidebar
         setFactoryCapacity(factoryRes?.data || []);
       } catch (e) {
         console.error('Load production data failed:', e);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
     void loadData();
-  }, [dimension, getDateRange]);
+  }, [dimension, getDateRange, reloadKey]);
 
   useEffect(() => {
     if (mode !== 'stage' || !containerRef.current) return;
@@ -239,6 +244,14 @@ const ProductionPieChart: React.FC<ProductionPieChartProps> = ({ mode = 'sidebar
   }, [stats.stageStats]);
 
   if (loading) return <div className="pie-card-loading"><BrandLoader size={40} /></div>;
+  if (loadError) {
+    return (
+      <div className="pie-card-empty" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 }}>
+        <div style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>数据加载失败（不是没有数据）</div>
+        <Button size="small" onClick={() => setReloadKey((k) => k + 1)}>重新加载</Button>
+      </div>
+    );
+  }
   if (stats.totalQuantity === 0) return <div className="pie-card-empty"><Empty description="暂无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} /></div>;
 
   if (mode === 'sidebar') {

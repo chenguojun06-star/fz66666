@@ -171,6 +171,13 @@
 
 ## 6. 建议执行顺序（按投入产出比）
 
+> **执行状态（2026-12-25 更新）**：D-930（`d258a93b8`）、D-931（`f6ed830eb`）、D-932 / D-933 已完成验证并提交推送。
+> **D-932 / D-933 验证结果**：
+> - D-932（后端）：`FinishedWarehouseOperationOrchestrator` 三处（自由入库/回退/自由出库）补发 `StockChangeEvent`；`FinishedOutstockHelper.transferInbound` 补发 INBOUND；`ProductOutstockOrchestrator` 保存/冲销/删除补发事件；`pushOutstockBill` 失败不再吞掉（抛错让审核回滚可见）；`WarehousingWriteHelper.syncOrderCompletedQuantity` 与 `ProductWarehousingPostActionHelper.updateOrderCompletedQuantity` 统一改为 `productionOrderService.recomputeProgressFromRecords`（末道扫码口径）。后端全量 `mvn -o test` 通过（151 suites / 1159 tests，0 failures / 0 errors）；`ProductOutstockOrchestratorGuardTest` 6 用例通过（含事件断言）。
+> - D-933（前端）：`PieChartCard` 新增 `error/onRetry` 错误态（与「暂无数据」区分）；Order/Sample/Production/Procurement/Warehouse 五个驾驶舱图表接入 `loadError + reloadKey` 重试（统一 AntD Button）；3 处固定宽弹窗（960/920/1000）改 `width="92vw" style={{ maxWidth }}`。`npx tsc --noEmit`、`npx eslint`、`npx vitest run`（77 files / 868 tests）全绿。
+> 已修复：FIX-1~4（弹窗字号/深色字号/多码单价假成功/颜色图提示）、P0-1 入库冲销汇总兼容（`sumQualifiedByOrderId` 排除 REVERSED/reversal、异常改抛错；`recalculateSkuStock` 排除 REVERSED 并按 sku_code 归集修复 NULL 色码漏减）、P0-2(a) 出库删除/冲销闸门（REVERSED/approved/paid/received 禁删、paid 禁冲销、删除回补不再依赖 orderId 且优先 sku_code）、P0-2(b) 出库已出库量口径（`sumOutstockByOrderId` 排除 REVERSED/transfer_out/reversal；`EcStockCalculator` 排除 REVERSED；`DataConsistencyChecker` 排除 REVERSED/reversal 入库并纳入库存为 0 的款）、P0-3 对账结果可见（新增 `GET /api/system/status/data-consistency?refresh=`，`runNow()`）、P0-4 电商定时对账实装（`EcSyncJob.ecommerceReconciliationJob` 按租户绑定后调 `EcBillReconciliationOrchestrator.reconcile`，替代原空壳）。
+> 仍待做（后续批次）：色板归一（123 hex/3 套蓝）、`ResizableTable` 横向滚动兜底、驾驶舱图表 500 条截断改后端聚合、`loadSessionContext` 零调用（小云跨会话记忆）、跟单员 userId（需 Flyway）。
+
 - **第一批（已完成代码，本地测试全绿，待确认推送）**：FIX-1~4（弹窗字号、深色字号、多码单价假成功、颜色图同步提示）+ unwired baseline 140→137。
 - **第二批（纯数据正确性、无业务争议，建议立刻排）**：
   1. 堵 `ProductOutstockOrchestrator.delete`：禁止删除已审核/已收款/已冲销/已收货出库单，已冲销禁删；统一走冲销留痕。

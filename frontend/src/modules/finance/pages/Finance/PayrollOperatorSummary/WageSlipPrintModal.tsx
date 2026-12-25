@@ -491,7 +491,8 @@ const WageSlipPrintModal: React.FC<WageSlipPrintModalProps> = ({
             title="打印员工计件工资条"
             open={visible}
             onCancel={onClose}
-            width={1000}
+            width="92vw"
+            style={{ maxWidth: 1000 }}
             destroyOnClose
             footer={[
                 <Button key="cancel" onClick={onClose}>关 闭</Button>,

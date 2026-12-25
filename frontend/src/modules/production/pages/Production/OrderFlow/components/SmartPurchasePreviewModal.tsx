@@ -137,7 +137,8 @@ const SmartPurchasePreviewModal: React.FC<SmartPurchasePreviewModalProps> = ({
     <Modal
       open={open}
       title={`生成采购${titleSuffix ? ` · ${titleSuffix}` : ''}`}
-      width={920}
+      width="92vw"
+      style={{ maxWidth: 920 }}
       onCancel={onClose}
       destroyOnClose
       footer={

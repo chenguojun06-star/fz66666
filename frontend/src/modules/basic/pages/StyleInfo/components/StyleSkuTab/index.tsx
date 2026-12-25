@@ -446,7 +446,8 @@ const StyleSkuTab: React.FC<StyleSkuTabProps> = (props) => {
         open={colorImageMode}
         title="颜色图片管理"
         footer={null}
-        width={960}
+        width="92vw"
+        style={{ maxWidth: 960 }}
         onCancel={() => setColorImageMode(false)}
         styles={{ body: { maxHeight: '72vh', overflowY: 'auto', paddingTop: 8 } }}
       >

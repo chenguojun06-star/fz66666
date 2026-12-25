@@ -35,12 +35,16 @@ const WarehousePieChart: React.FC<WarehousePieChartProps> = ({ mode = 'sidebar',
   const { dimension, getDateRange } = useTimeDimension();
   const styleLink = useStyleLink();
   const [loading, setLoading] = useState(true);
+  // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [inventory, setInventory] = useState<FinishedInventory[]>([]);
 
   useEffect(() => {
     const loadData = async () => {
       setLoading(true);
+      setLoadError(false);
       try {
         const { start, end } = getDateRange();
         const [ordersRes, inventoryRes] = await Promise.all([
@@ -67,12 +71,13 @@ const WarehousePieChart: React.FC<WarehousePieChartProps> = ({ mode = 'sidebar',
         setInventory(inventoryRes?.data?.records || []);
       } catch (e) {
         console.error('Load warehouse data failed:', e);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
     void loadData();
-  }, [dimension, getDateRange]);
+  }, [dimension, getDateRange, reloadKey]);
 
   const styleList = useMemo(() => {
     const styleNos = new Map<string, string>();
@@ -181,6 +186,8 @@ const WarehousePieChart: React.FC<WarehousePieChartProps> = ({ mode = 'sidebar',
         avgTime={stats.totalOutStock > 0 ? `已出库${stats.totalOutStock}件` : undefined}
         segments={segments}
         loading={loading}
+        error={loadError}
+        onRetry={() => setReloadKey((k) => k + 1)}
       />
       
       {mode === 'stage' && stats.styleStats.length > 0 && (

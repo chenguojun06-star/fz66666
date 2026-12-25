@@ -24,12 +24,16 @@ const OrderPieChart: React.FC<OrderPieChartProps> = ({ mode = 'sidebar', moduleK
   const { dimension, getDateRange } = useTimeDimension();
   const styleLink = useStyleLink();
   const [loading, setLoading] = useState(true);
+  // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [styles, setStyles] = useState<StyleInfo[]>([]);
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
 
   useEffect(() => {
     const loadData = async () => {
       setLoading(true);
+      setLoadError(false);
       try {
         const { start, end } = getDateRange();
         const [stylesRes, ordersRes] = await Promise.all([
@@ -50,12 +54,13 @@ const OrderPieChart: React.FC<OrderPieChartProps> = ({ mode = 'sidebar', moduleK
         setOrders(ordersRes?.data?.records || []);
       } catch (e) {
         console.error('Load order data failed:', e);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
     void loadData();
-  }, [dimension, getDateRange]);
+  }, [dimension, getDateRange, reloadKey]);
 
   const styleList = useMemo(() => {
     return orders
@@ -144,6 +149,8 @@ const OrderPieChart: React.FC<OrderPieChartProps> = ({ mode = 'sidebar', moduleK
         avgTime={stats.totalOrderQty > 0 ? `共${stats.totalOrderQty}件` : undefined}
         segments={segments}
         loading={loading}
+        error={loadError}
+        onRetry={() => setReloadKey((k) => k + 1)}
       />
 
       {mode === 'stage' && stats.styleStats.length > 0 && (
