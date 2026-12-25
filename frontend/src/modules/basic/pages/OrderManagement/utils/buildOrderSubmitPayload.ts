@@ -113,6 +113,7 @@ export const buildOrderSubmitPayload = ({
     orgUnitId: resolvedOrgUnitId,
     factoryType: factoryMode,
     merchandiser: values.merchandiser || null,
+    merchandiserId: values.merchandiserId || null,
     company: values.company || null,
     customerId: values.customerId || null,
     customerName: values.customerName || values.company || null,

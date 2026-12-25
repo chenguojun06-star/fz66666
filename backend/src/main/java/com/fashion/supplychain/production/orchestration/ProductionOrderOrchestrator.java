@@ -188,6 +188,9 @@ public class ProductionOrderOrchestrator {
     private ProductionOrderCreationHelper creationHelper;
 
     @Autowired(required = false)
+    private com.fashion.supplychain.style.helper.MerchandiserSyncHelper merchandiserSyncHelper;
+
+    @Autowired(required = false)
     private DistributedLockService distributedLockService;
 
     @Autowired
@@ -430,6 +433,7 @@ public class ProductionOrderOrchestrator {
     @Transactional(rollbackFor = Exception.class)
     public boolean saveOrUpdateOrder(ProductionOrder productionOrder) {
         boolean isNew = productionOrder.getId() == null;
+        if (merchandiserSyncHelper != null) merchandiserSyncHelper.syncProductionOrder(productionOrder);
         boolean result = creationHelper.saveOrUpdateOrder(productionOrder);
         if (result) {
             if (isNew) {
@@ -1705,6 +1709,7 @@ public class ProductionOrderOrchestrator {
         copy.setOrderQuantity(source.getOrderQuantity());
         copy.setProductCategory(source.getProductCategory());
         copy.setMerchandiser(source.getMerchandiser());
+        copy.setMerchandiserId(source.getMerchandiserId());
         copy.setCompany(source.getCompany());
         copy.setPatternMaker(source.getPatternMaker());
         copy.setUrgencyLevel(source.getUrgencyLevel());

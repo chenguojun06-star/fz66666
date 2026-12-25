@@ -508,9 +508,14 @@ public class StyleInfo {
     private String plateType;
 
     /**
-     * 跟单员（复用orderType字段）
+     * 跟单员（复用orderType字段，保留姓名供展示/打印/历史单据）
      */
     private String orderType;
+
+    /**
+     * D-938：跟单员用户ID（与 orderType 姓名双写过渡，避免改名/同名导致分配错位）
+     */
+    private Long merchandiserId;
 
     /**
      * 是否已推送到下单管理：0-未推送，1-已推送

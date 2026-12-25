@@ -149,6 +149,12 @@ public class ProductionOrder {
     private String merchandiser;
 
     /**
+     * D-938：跟单员用户ID（与 merchandiser 姓名双写过渡）
+     */
+    @TableField("merchandiser_id")
+    private Long merchandiserId;
+
+    /**
      * CRM客户ID（关联t_customer.id，映射customer_id列）
      */
     @TableField("customer_id")

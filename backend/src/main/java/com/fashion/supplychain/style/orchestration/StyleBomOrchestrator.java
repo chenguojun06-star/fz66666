@@ -41,6 +41,9 @@ public class StyleBomOrchestrator {
     @Autowired
     private StyleInfoService styleInfoService;
 
+    @Autowired(required = false)
+    private com.fashion.supplychain.style.helper.MerchandiserSyncHelper merchandiserSyncHelper;
+
     @Autowired
     private StyleBomMaterialSyncHelper materialSyncHelper;
 
@@ -226,6 +229,10 @@ public class StyleBomOrchestrator {
                 }
                 if (styleInfo != null && !StringUtils.hasText(styleInfo.getOrderType())) {
                     styleInfo.setOrderType(currentUser);
+                    if (merchandiserSyncHelper != null) {
+                        styleInfo.setMerchandiserId(merchandiserSyncHelper.resolveUserIdByName(
+                                styleInfo.getTenantId(), currentUser));
+                    }
                     styleInfoService.updateById(styleInfo);
                     log.info("Synced merchandiser to style info: styleId={}, merchandiser={}", styleBom.getStyleId(), currentUser);
                 }

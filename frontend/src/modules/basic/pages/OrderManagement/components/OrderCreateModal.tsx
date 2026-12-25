@@ -250,8 +250,13 @@ const OrderCreateModal: React.FC<OrderCreateModalProps> = (p) => {
                 <InlineField label="跟单员">
                   <Form.Item name="merchandiser" style={{ marginBottom: 0 }}>
                     <Select placeholder="选填" allowClear showSearch optionFilterProp="label"
+                      onChange={(name?: string) => {
+                        const matched = users.find(u => (u.name || u.username) === name);
+                        form.setFieldValue('merchandiserId', matched?.id ?? null);
+                      }}
                       options={users.filter(u => u.name || u.username).map(u => ({ value: u.name || u.username, label: u.name || u.username }))} />
                   </Form.Item>
+                  <Form.Item name="merchandiserId" hidden><Input /></Form.Item>
                 </InlineField>
               </Col>
             </Row>

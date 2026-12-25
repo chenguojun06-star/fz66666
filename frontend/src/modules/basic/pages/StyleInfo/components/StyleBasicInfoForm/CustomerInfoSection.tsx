@@ -19,15 +19,24 @@ const CustomerInfoSection: React.FC<SectionFormContextProps> = ({
   editLocked,
   isFieldLocked,
 }) => {
+  const form = Form.useFormInstance();
   return (
     <SectionBox title="客户与定价">
       <Form.Item name="customerId" noStyle hidden>
         <Input />
       </Form.Item>
+      {/* D-938：跟单员 ID 随表单双写提交；姓名仍由 orderType 维护，展示/打印零改动 */}
+      <Form.Item name="merchandiserId" noStyle hidden>
+        <Input />
+      </Form.Item>
       <Row gutter={[16, 8]}>
         <Col xs={24} sm={12}>
           <Form.Item name="orderType" label="跟单员" style={{ marginBottom: 8 }}>
-            <StaffSelect placeholder="搜索或选择跟单员" disabled={isFieldLocked(currentStyle?.orderType)} />
+            <StaffSelect
+              placeholder="搜索或选择跟单员"
+              disabled={isFieldLocked(currentStyle?.orderType)}
+              onStaffChange={(staff) => form.setFieldValue('merchandiserId', staff?.userId ?? null)}
+            />
           </Form.Item>
         </Col>
         <Col xs={24} sm={12}>

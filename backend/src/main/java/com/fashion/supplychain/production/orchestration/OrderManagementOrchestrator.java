@@ -46,6 +46,9 @@ public class OrderManagementOrchestrator {
     @Autowired
     private StyleInfoService styleInfoService;
 
+    @Autowired(required = false)
+    private com.fashion.supplychain.style.helper.MerchandiserSyncHelper merchandiserSyncHelper;
+
     @Autowired
     private StyleProcessService styleProcessService;
 
@@ -199,6 +202,10 @@ public class OrderManagementOrchestrator {
         style.setPushedByName(StringUtils.hasText(currentUser) ? currentUser.trim() : null);
         if (StringUtils.hasText(currentUser) && !StringUtils.hasText(style.getOrderType())) {
             style.setOrderType(currentUser.trim());
+            if (merchandiserSyncHelper != null) {
+                style.setMerchandiserId(merchandiserSyncHelper.resolveUserIdByName(
+                        style.getTenantId(), currentUser.trim()));
+            }
         }
         styleInfoService.updateById(style);
         return style;

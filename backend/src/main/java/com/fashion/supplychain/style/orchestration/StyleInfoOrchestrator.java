@@ -76,6 +76,9 @@ public class StyleInfoOrchestrator {
     @Autowired
     private StyleSelectionSourceHelper styleSelectionSourceHelper;
 
+    @Autowired(required = false)
+    private com.fashion.supplychain.style.helper.MerchandiserSyncHelper merchandiserSyncHelper;
+
     @Autowired
     private StylePatternProductionHelper stylePatternProductionHelper;
 
@@ -286,6 +289,7 @@ public class StyleInfoOrchestrator {
         styleSelectionSourceHelper.normalizeManualSourceFields(styleInfo);
         // 同步客户信息到款号冗余字段
         styleCustomerSyncHelper.syncCustomerInfo(styleInfo);
+        if (merchandiserSyncHelper != null) merchandiserSyncHelper.syncStyle(styleInfo, null);
         validateStyleInfo(styleInfo);
         if (styleInfo.getId() == null && StringUtils.hasText(styleInfo.getStyleNo())) {
             styleInfo.setStyleNo(generateUniqueStyleNo(styleInfo.getStyleNo()));
@@ -371,6 +375,7 @@ public class StyleInfoOrchestrator {
             // 必填校验必须在「回落库中已有值」之后执行：局部保存（改主图/改价等）
             // 只带 id+个别字段，提前校验会误报「请输入款号」并 400，
             // 中断前端串行保存链导致后续 SKU 改价库存全部不提交（D-225 顺序修正）
+            if (merchandiserSyncHelper != null) merchandiserSyncHelper.syncStyle(styleInfo, existing);
             validateStyleInfo(styleInfo);
             boolean result = styleInfoService.saveOrUpdateStyle(styleInfo);
             if (result) {
@@ -1516,6 +1521,11 @@ public class StyleInfoOrchestrator {
         newStyle.setCustomer(source.getCustomer());
         // 租户隔离
         newStyle.setTenantId(UserContext.tenantId());
+        // D-938：复制款式时按目标租户重新解析跟单员 ID，避免跨租户带错 ID
+        if (merchandiserSyncHelper != null) {
+            newStyle.setMerchandiserId(merchandiserSyncHelper.resolveUserIdByName(
+                    newStyle.getTenantId(), source.getOrderType()));
+        }
         return newStyle;
     }
 

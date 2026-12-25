@@ -257,6 +257,8 @@ public class ProductionOrderCreationHelper {
         String merchandiserFromStyle = style.getOrderType(); // 跟单员存储在orderType字段
         if (StringUtils.hasText(merchandiserFromStyle)) {
             newOrder.setMerchandiser(merchandiserFromStyle.trim());
+            // D-938：同步跟单员 ID（历史款无 ID 时保持 null，由订单编辑链路按需补齐）
+            newOrder.setMerchandiserId(style.getMerchandiserId());
         }
         String patternMakerFromStyle = style.getSampleSupplier(); // 纸样师存储在sampleSupplier字段
         if (StringUtils.hasText(patternMakerFromStyle)) {
