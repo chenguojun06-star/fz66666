@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { App } from 'antd';
 import api, { type ApiResult, isApiSuccess, getApiMessage } from '@/utils/api';
 import { setStyleCoverOverride } from '@/components/StyleAssets';
 import {
@@ -15,6 +16,7 @@ interface UseColorImagesOptions {
 }
 
 export function useColorImages({ currentStyle, setCurrentStyle }: UseColorImagesOptions) {
+  const { message } = App.useApp();
   const [colorImageMap, setColorImageMap] = useState<Record<string, string>>({});
   const [coverRefreshToken, setCoverRefreshToken] = useState(0);
   const [pendingImages, setPendingImages] = useState<File[]>([]);
@@ -130,6 +132,7 @@ export function useColorImages({ currentStyle, setCurrentStyle }: UseColorImages
             });
           } catch (e) {
             console.error('同步商品编码颜色图片失败:', e);
+            message.error(`颜色「${normalizedColor}」同步到商品编码失败，请重试`);
           }
         }
       }
@@ -174,6 +177,7 @@ export function useColorImages({ currentStyle, setCurrentStyle }: UseColorImages
           });
         } catch (e) {
           console.error('同步清除商品编码颜色图片失败:', e);
+          message.error(`颜色「${normalizedColor}」图片清除同步失败，请重试`);
         }
       }
       if (String(currentStyle?.cover || '') === String(colorImageMap[color] || '')) {

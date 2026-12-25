@@ -60,17 +60,17 @@ const ResizableModal: React.FC<ResizableModalProps> = ({
 
   const centered = centeredProp ?? true;
 
+  // D-930：弹窗字号不再随宽度缩放（原逻辑 width<675 时表格 9px、Tag 8px，小弹窗严重费眼）。
+  // 固定与全局 D-516 字号体系对齐（13/13/12/14），只让布局自适应宽度。
   const responsiveFontSize = React.useMemo(() => {
-    const baseWidth = 900;
-    const scale = Math.min(1, Math.max(0.75, size.width / baseWidth));
     return {
-      base: Math.round(14 * scale),
-      sm: Math.round(12 * scale),
-      xs: Math.round(11 * scale),
-      lg: Math.round(16 * scale),
-      scale,
+      base: 13,
+      sm: 13,
+      xs: 12,
+      lg: 14,
+      scale: 1,
     };
-  }, [size.width]);
+  }, []);
 
   const modalCss = React.useMemo(() => {
     const resolvedPadding = resolveContentPadding(contentPadding);

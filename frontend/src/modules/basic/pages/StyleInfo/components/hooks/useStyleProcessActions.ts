@@ -220,7 +220,11 @@ export const useStyleProcessActions = ({
           const sizePriceList: SizePrice[] = [];
           rows.forEach((row) => { sizes.forEach((size) => { sizePriceList.push({ styleId: Number(styleId), processCode: norm(row.processCode), processName: norm(row.processName), progressStage: norm(row.progressStage) || '车缝', size, price: toNumberSafe(row.sizePrices?.[size] ?? row.price) }); }); });
           await api.post('/style/size-price/batch-save', sizePriceList);
-        } catch (error) { console.error('保存多码单价失败:', error); }
+        } catch (error) {
+          // 不再吞掉失败去弹「保存成功」——否则多码单价丢失却按旧/默认单价计件
+          const detail = error instanceof Error && error.message ? error.message : '网络或服务异常';
+          throw new Error(`工序基础单价已保存，但多码单价保存失败（${detail}），请重试`);
+        }
       }
       message.success('保存成功，请点击"完成"按鈕锁定工序单价');
       setEditMode(false);
