@@ -257,7 +257,7 @@ const CoverColorImagesSection: React.FC<Props> = ({
             <Text type="secondary" style={{ fontSize: 12 }}>
               以下平台要求机器无法判定，请人工确认：
             </Text>
-            <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 12, color: '#8c8c8c' }}>
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 12, color: 'var(--color-text-tertiary)' }}>
               {manualCoverChecks().map((c, i) => (
                 <li key={`m-${i}`}>{c}</li>
               ))}

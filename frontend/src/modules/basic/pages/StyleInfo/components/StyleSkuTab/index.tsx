@@ -273,7 +273,7 @@ const StyleSkuTab: React.FC<StyleSkuTabProps> = (props) => {
                 fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
                 fontSize: 15, fontWeight: 600,
                 padding: '2px 8px',
-                background: '#fff',
+                background: 'var(--color-bg-container)',
                 border: '1px solid var(--color-border-light)',
                 borderRadius: 4,
               }}>

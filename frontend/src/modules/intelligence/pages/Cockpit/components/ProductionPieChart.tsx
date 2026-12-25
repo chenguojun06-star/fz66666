@@ -6,6 +6,7 @@ import { useStyleLink } from '../contexts/StyleLinkContext';
 import api from '@/utils/api';
 import type { ProductionOrder } from '@/types/production';
 import type { FactoryCapacityItem } from '@/services/production/productionApi';
+import { COCKPIT_PAGE_SIZE } from './cockpitConstants';
 import './ProductionPieChart.css';
 
 const PROCESS_STAGES = [
@@ -75,6 +76,7 @@ const ProductionPieChart: React.FC<ProductionPieChartProps> = ({ mode = 'sidebar
   const [loading, setLoading] = useState(true);
   // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
   const [loadError, setLoadError] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [factoryCapacity, setFactoryCapacity] = useState<FactoryCapacityItem[]>([]);
@@ -88,17 +90,19 @@ const ProductionPieChart: React.FC<ProductionPieChartProps> = ({ mode = 'sidebar
       try {
         const { start, end } = getDateRange();
         const [ordersRes, factoryRes] = await Promise.all([
-          api.get<{ code: number; data: { records?: ProductionOrder[] } }>('/production/order/list', {
+          api.get<{ code: number; data: { records?: ProductionOrder[]; total?: number } }>('/production/order/list', {
             params: {
               page: 1,
-              pageSize: 1000,
+              pageSize: COCKPIT_PAGE_SIZE,
               startDate: start.toISOString(),
               endDate: end.toISOString(),
             },
           }),
           api.get<{ code: number; data: FactoryCapacityItem[] }>('/production/order/factory-capacity'),
         ]);
-        setOrders(ordersRes?.data?.records || []);
+        const records = ordersRes?.data?.records || [];
+        setOrders(records);
+        setTruncated((ordersRes?.data?.total || 0) > records.length);
         setFactoryCapacity(factoryRes?.data || []);
       } catch (e) {
         console.error('Load production data failed:', e);
@@ -254,10 +258,17 @@ const ProductionPieChart: React.FC<ProductionPieChartProps> = ({ mode = 'sidebar
   }
   if (stats.totalQuantity === 0) return <div className="pie-card-empty"><Empty description="暂无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} /></div>;
 
+  const truncationTip = truncated ? (
+    <div style={{ color: 'var(--color-warning)', fontSize: 11, lineHeight: '16px', padding: '0 2px 4px' }}>
+      数据量超过单页加载上限，占比可能不完整
+    </div>
+  ) : null;
+
   if (mode === 'sidebar') {
     return (
       <div className="pie-sidebar">
         <div className="pie-sidebar-title">大货生产</div>
+        {truncationTip}
         <div className="pie-sidebar-total">{stats.totalQuantity}</div>
         <div className="pie-sidebar-rows">
           <div className="pie-sidebar-row">
@@ -280,6 +291,7 @@ const ProductionPieChart: React.FC<ProductionPieChartProps> = ({ mode = 'sidebar
   return (
     <div ref={containerRef} className="production-stage-wrapper" style={{ '--pie-scale': scale } as React.CSSProperties}>
       <div className="production-stage-header">
+        {truncationTip}
         <div className="production-stage-title">大货生产</div>
         <div className="production-stage-summary">
           <span className="summary-item">

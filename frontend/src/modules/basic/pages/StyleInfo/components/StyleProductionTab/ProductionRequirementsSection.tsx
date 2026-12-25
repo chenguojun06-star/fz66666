@@ -193,7 +193,7 @@ const ProductionRequirementsSection: React.FC<Props> = ({
 
   const editorWrapStyle: React.CSSProperties = fullscreen
     ? {
-        position: 'fixed', inset: 0, zIndex: 1100, background: '#fff',
+        position: 'fixed', inset: 0, zIndex: 1100, background: 'var(--color-bg-container)',
         padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column',
       }
     : {};
@@ -379,8 +379,8 @@ const ProductionRequirementsSection: React.FC<Props> = ({
           overflowY: 'auto',
           padding: '14px 16px',
           borderRadius: canEdit ? '0 0 6px 6px' : 6,
-          border: '1px solid rgba(0,0,0,0.15)',
-          background: '#fff',
+          border: '1px solid var(--color-border)',
+          background: 'var(--color-bg-container)',
           fontFamily: "'PingFang SC', 'Microsoft YaHei', monospace",
           fontSize: 15,
           lineHeight: '2',

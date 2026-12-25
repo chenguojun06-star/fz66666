@@ -64,7 +64,7 @@ const MaterialUsageChainCell: React.FC<MaterialUsageChainCellProps> = ({ orderNo
         {' · '}到货 <Text strong>{fmt(chain.arrivedQuantity)}</Text>
         {' · '}已领出 <Text strong>{fmt(chain.usedQuantity)}</Text>
         {' · '}退回 <Text strong>{fmt(chain.returnQuantity)}</Text>
-        {' · '}采购剩余 <Text strong style={{ color: '#1677ff' }}>{fmt(chain.purchaseRemaining)}</Text>
+        {' · '}采购剩余 <Text strong style={{ color: 'var(--color-primary)' }}>{fmt(chain.purchaseRemaining)}</Text>
       </div>
       <div>
         <Text type="secondary">裁剪侧：</Text>

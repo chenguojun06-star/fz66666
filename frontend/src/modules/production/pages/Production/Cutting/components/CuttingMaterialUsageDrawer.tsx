@@ -432,7 +432,7 @@ const CuttingMaterialUsageDrawer: React.FC<CuttingMaterialUsageDrawerProps> = ({
                 <Text type="secondary"> / 退回 </Text>
                 <Text strong>{fmt(chainMap[r.materialCode].returnQuantity)}</Text>
                 <Text type="secondary"> / 采购剩余 </Text>
-                <Text strong style={{ color: '#1677ff' }}>{fmt(chainMap[r.materialCode].purchaseRemaining)}</Text>
+                <Text strong style={{ color: 'var(--color-primary)' }}>{fmt(chainMap[r.materialCode].purchaseRemaining)}</Text>
               </span>
               <span>
                 <Text type="secondary">裁剪计划 </Text>

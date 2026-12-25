@@ -1588,7 +1588,7 @@ const PosTerminal: React.FC = () => {
           >
             {payInfo ? (
               <div style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: 13, color: '#8c8c8c' }}>应收</div>
+                <div style={{ fontSize: 13, color: 'var(--color-text-tertiary)' }}>应收</div>
                 <div className="pos-total__num" style={{ marginBottom: 8 }}>
                   {formatMoney(payInfo.totalAmount)}
                 </div>

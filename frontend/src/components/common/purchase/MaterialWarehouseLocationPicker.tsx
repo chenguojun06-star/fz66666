@@ -81,7 +81,7 @@ const MaterialWarehouseLocationPicker: React.FC<Props> = ({ value, warehouseType
                     title={full ? '该库位已满' : `${loc.locationName || loc.locationCode}｜已用 ${used}/${loc.capacity ?? '∞'}`}
                     style={{
                       border: selected ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
-                      background: selected ? 'var(--color-primary-bg, #e6f4ff)' : '#fff',
+                      background: selected ? 'var(--color-primary-bg, #e6f4ff)' : 'var(--color-bg-container)',
                       borderRadius: 6,
                       padding: '6px 10px',
                       minWidth: 96,

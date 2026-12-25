@@ -32,6 +32,8 @@ export interface PieChartCardProps {
   /** D-933：加载失败时展示明确错误态（与「暂无数据」区分开），不再静默显示为空 */
   error?: boolean;
   onRetry?: () => void;
+  /** D-934：数据超过单页加载上限时提示占比可能不完整，避免静默截断 */
+  truncated?: boolean;
   todayStats?: TodayStat[];
   extraCompletedStat?: TodayStat;
   /** stage 模式第4栏标签，默认「今日完成」 */
@@ -83,6 +85,7 @@ const PieChartCard: React.FC<PieChartCardProps> = ({
   loading = false,
   error = false,
   onRetry,
+  truncated = false,
   todayStats,
   extraCompletedStat: _extraCompletedStat,
   todayLabel = '今日完成',
@@ -150,10 +153,17 @@ const PieChartCard: React.FC<PieChartCardProps> = ({
   }
   if (total === 0) return <div className="pie-card-empty"><Empty description="暂无数据" image={Empty.PRESENTED_IMAGE_SIMPLE} /></div>;
 
+  const truncationTip = truncated ? (
+    <div style={{ color: 'var(--color-warning)', fontSize: 11, lineHeight: '16px', padding: '0 2px 4px' }}>
+      数据量超过单页加载上限，占比可能不完整
+    </div>
+  ) : null;
+
   if (mode === 'sidebar') {
     return (
       <div className="pie-sidebar">
         <div className="pie-sidebar-title">{title}</div>
+        {truncationTip}
         <div className="pie-sidebar-total">{total}</div>
         <div className="pie-sidebar-rows">
           <div className="pie-sidebar-row">
@@ -187,6 +197,7 @@ const PieChartCard: React.FC<PieChartCardProps> = ({
 
   return (
     <div ref={containerRef} className="pie-card pie-card--stage" style={{ '--pie-scale': scale } as React.CSSProperties}>
+      {truncationTip}
       <div className="pie-card-stats">
         <div className="pie-card-stat">
           <span className="pie-card-stat-num">{total}</span>

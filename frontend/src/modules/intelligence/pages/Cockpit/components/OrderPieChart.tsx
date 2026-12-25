@@ -5,6 +5,7 @@ import { useStyleLink } from '../contexts/StyleLinkContext';
 import api from '@/utils/api';
 import type { StyleInfo } from '@/types/style';
 import type { ProductionOrder } from '@/types/production';
+import { COCKPIT_PAGE_SIZE } from './cockpitConstants';
 import './OrderPieChart.css';
 
 interface OrderPieChartProps {
@@ -26,6 +27,7 @@ const OrderPieChart: React.FC<OrderPieChartProps> = ({ mode = 'sidebar', moduleK
   const [loading, setLoading] = useState(true);
   // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
   const [loadError, setLoadError] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [styles, setStyles] = useState<StyleInfo[]>([]);
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
@@ -37,21 +39,27 @@ const OrderPieChart: React.FC<OrderPieChartProps> = ({ mode = 'sidebar', moduleK
       try {
         const { start, end } = getDateRange();
         const [stylesRes, ordersRes] = await Promise.all([
-          api.get<{ code: number; data: { records?: StyleInfo[] } }>('/style/info/list', {
-            params: { page: 1, pageSize: 500 },
+          api.get<{ code: number; data: { records?: StyleInfo[]; total?: number } }>('/style/info/list', {
+            params: { page: 1, pageSize: COCKPIT_PAGE_SIZE },
           }),
-          api.get<{ code: number; data: { records?: ProductionOrder[] } }>('/production/order/list', {
+          api.get<{ code: number; data: { records?: ProductionOrder[]; total?: number } }>('/production/order/list', {
             params: {
               page: 1,
-              pageSize: 500,
+              pageSize: COCKPIT_PAGE_SIZE,
               startDate: start.toISOString(),
               endDate: end.toISOString(),
               excludeTerminal: true,
             },
           }),
         ]);
-        setStyles(stylesRes?.data?.records || []);
-        setOrders(ordersRes?.data?.records || []);
+        const styleRecords = stylesRes?.data?.records || [];
+        const orderRecords = ordersRes?.data?.records || [];
+        setStyles(styleRecords);
+        setOrders(orderRecords);
+        setTruncated(
+          (stylesRes?.data?.total || 0) > styleRecords.length ||
+          (ordersRes?.data?.total || 0) > orderRecords.length,
+        );
       } catch (e) {
         console.error('Load order data failed:', e);
         setLoadError(true);
@@ -151,6 +159,7 @@ const OrderPieChart: React.FC<OrderPieChartProps> = ({ mode = 'sidebar', moduleK
         loading={loading}
         error={loadError}
         onRetry={() => setReloadKey((k) => k + 1)}
+        truncated={truncated}
       />
 
       {mode === 'stage' && stats.styleStats.length > 0 && (

@@ -247,7 +247,7 @@ const OrderAnalysisTab: React.FC = () => {
             <Statistic
               title={<>下单总件数<Hint text="统计窗口内全部订单的下单数量合计" /></>}
               value={overview?.totalQuantity || 0}
-              prefix={<AppstoreOutlined style={{ color: '#1677ff' }} />}
+              prefix={<AppstoreOutlined style={{ color: 'var(--color-primary)' }} />}
               suffix="件"
             />
           </Card>
@@ -283,7 +283,7 @@ const OrderAnalysisTab: React.FC = () => {
             <Statistic
               title={<>在产订单<Hint text="状态为 待生产 / 生产中 的订单" /></>}
               value={overview?.inProductionCount || 0}
-              prefix={<FundOutlined style={{ color: '#1677ff' }} />}
+              prefix={<FundOutlined style={{ color: 'var(--color-primary)' }} />}
               suffix="单"
             />
           </Card>

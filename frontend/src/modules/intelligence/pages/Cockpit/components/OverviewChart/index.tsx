@@ -1,4 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { Button } from 'antd';
+import { BrandLoader } from '@/components/common/loading';
+import { COCKPIT_PAGE_SIZE } from '../cockpitConstants';
 import { useTimeDimension } from '../../contexts/TimeDimensionContext';
 import { useStyleLink } from '../../contexts/StyleLinkContext';
 import api from '@/utils/api';
@@ -30,6 +33,11 @@ const OverviewChart: React.FC<OverviewChartProps> = ({ mode = 'sidebar', moduleK
   const { dimension, getDateRange } = useTimeDimension();
   const styleLink = useStyleLink();
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
+  // D-934：加载失败态 + 重试 + 截断提示（与其余驾驶舱图表一致）
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
 
@@ -53,24 +61,31 @@ const OverviewChart: React.FC<OverviewChartProps> = ({ mode = 'sidebar', moduleK
 
   useEffect(() => {
     const loadData = async () => {
+      setLoading(true);
+      setLoadError(false);
       try {
         const { start, end } = getDateRange();
-        const res = await api.get<{ code: number; data: { records?: ProductionOrder[] } }>('/production/order/list', {
+        const res = await api.get<{ code: number; data: { records?: ProductionOrder[]; total?: number } }>('/production/order/list', {
           params: {
             page: 1,
-            pageSize: 500,
+            pageSize: COCKPIT_PAGE_SIZE,
             startDate: start.toISOString(),
             endDate: end.toISOString(),
             excludeTerminal: true,
           },
         });
-        setOrders(res?.data?.records || []);
+        const records = res?.data?.records || [];
+        setOrders(records);
+        setTruncated((res?.data?.total || 0) > records.length);
       } catch (e) {
         console.error('Load overview data failed:', e);
+        setLoadError(true);
+      } finally {
+        setLoading(false);
       }
     };
     void loadData();
-  }, [dimension, getDateRange]);
+  }, [dimension, getDateRange, reloadKey]);
 
   const styleList = useMemo(() => {
     return orders
@@ -183,11 +198,28 @@ const OverviewChart: React.FC<OverviewChartProps> = ({ mode = 'sidebar', moduleK
 
   const total = stats.order.count + stats.production.count + stats.inbound.count;
 
+  if (loading) return <div className="pie-card-loading"><BrandLoader size={40} /></div>;
+  if (loadError) {
+    return (
+      <div className="pie-card-empty" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 }}>
+        <div style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>数据加载失败（不是没有数据）</div>
+        <Button size="small" onClick={() => setReloadKey((k) => k + 1)}>重新加载</Button>
+      </div>
+    );
+  }
+
+  const truncationTip = truncated ? (
+    <div style={{ color: 'var(--color-warning)', fontSize: 11, lineHeight: '16px', padding: '0 2px 4px' }}>
+      数据量超过单页加载上限，统计可能不完整
+    </div>
+  ) : null;
+
   return (
     <div ref={containerRef} className="overview-chart-wrapper" style={{ '--ov-scale': scale } as React.CSSProperties}>
       {mode === 'sidebar' ? (
         <div className="overview-sidebar-mode">
           <div className="overview-sidebar-title">业务概览</div>
+          {truncationTip}
           <div className="overview-sidebar-stats">
             <span>下单 {stats.order.count}单</span>
             <span>生产 {stats.production.count}单</span>
@@ -196,6 +228,7 @@ const OverviewChart: React.FC<OverviewChartProps> = ({ mode = 'sidebar', moduleK
         </div>
       ) : (
         <>
+          {truncationTip}
           <div className="overview-pies">
             <PieCard
               title="下单"

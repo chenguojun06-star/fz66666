@@ -4,6 +4,7 @@ import { useTimeDimension } from '../contexts/TimeDimensionContext';
 import { useStyleLink } from '../contexts/StyleLinkContext';
 import api from '@/utils/api';
 import type { ProductionOrder } from '@/types/production';
+import { COCKPIT_PAGE_SIZE } from './cockpitConstants';
 import './WarehousePieChart.css';
 
 interface FinishedInventory {
@@ -37,6 +38,7 @@ const WarehousePieChart: React.FC<WarehousePieChartProps> = ({ mode = 'sidebar',
   const [loading, setLoading] = useState(true);
   // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
   const [loadError, setLoadError] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [inventory, setInventory] = useState<FinishedInventory[]>([]);
@@ -48,27 +50,33 @@ const WarehousePieChart: React.FC<WarehousePieChartProps> = ({ mode = 'sidebar',
       try {
         const { start, end } = getDateRange();
         const [ordersRes, inventoryRes] = await Promise.all([
-          api.get<{ code: number; data: { records?: ProductionOrder[] } }>('/production/order/list', {
+          api.get<{ code: number; data: { records?: ProductionOrder[]; total?: number } }>('/production/order/list', {
             params: { 
               page: 1, 
-              pageSize: 500,
+              pageSize: COCKPIT_PAGE_SIZE,
               startDate: start.toISOString(),
               endDate: end.toISOString(),
               excludeTerminal: true,
             },
           }),
-          api.post<{ code: number; data: { records?: FinishedInventory[] } }>(
+          api.post<{ code: number; data: { records?: FinishedInventory[]; total?: number } }>(
             '/warehouse/finished-inventory/list',
             { 
               page: 1, 
-              pageSize: 500,
+              pageSize: COCKPIT_PAGE_SIZE,
               startDate: start.toISOString(),
               endDate: end.toISOString(),
             }
           ),
         ]);
-        setOrders(ordersRes?.data?.records || []);
-        setInventory(inventoryRes?.data?.records || []);
+        const orderRecords = ordersRes?.data?.records || [];
+        const inventoryRecords = inventoryRes?.data?.records || [];
+        setOrders(orderRecords);
+        setInventory(inventoryRecords);
+        setTruncated(
+          (ordersRes?.data?.total || 0) > orderRecords.length ||
+          (inventoryRes?.data?.total || 0) > inventoryRecords.length,
+        );
       } catch (e) {
         console.error('Load warehouse data failed:', e);
         setLoadError(true);
@@ -188,6 +196,7 @@ const WarehousePieChart: React.FC<WarehousePieChartProps> = ({ mode = 'sidebar',
         loading={loading}
         error={loadError}
         onRetry={() => setReloadKey((k) => k + 1)}
+        truncated={truncated}
       />
       
       {mode === 'stage' && stats.styleStats.length > 0 && (

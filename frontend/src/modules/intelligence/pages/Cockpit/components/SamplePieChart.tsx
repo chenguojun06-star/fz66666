@@ -4,6 +4,7 @@ import { useTimeDimension } from '../contexts/TimeDimensionContext';
 import { useStyleLink } from '../contexts/StyleLinkContext';
 import api from '@/utils/api';
 import type { StyleInfo } from '@/types/style';
+import { COCKPIT_PAGE_SIZE } from './cockpitConstants';
 
 interface StageConfig {
   key: string;
@@ -45,6 +46,7 @@ const SamplePieChart: React.FC<SamplePieChartProps> = ({ mode = 'sidebar', modul
   const [loading, setLoading] = useState(true);
   // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
   const [loadError, setLoadError] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [styles, setStyles] = useState<StyleInfo[]>([]);
 
@@ -54,15 +56,17 @@ const SamplePieChart: React.FC<SamplePieChartProps> = ({ mode = 'sidebar', modul
       setLoadError(false);
       try {
         const { start, end } = getDateRange();
-        const res = await api.get<{ code: number; data: { records?: StyleInfo[] } }>('/style/info/list', {
+        const res = await api.get<{ code: number; data: { records?: StyleInfo[]; total?: number } }>('/style/info/list', {
           params: {
             page: 1,
-            pageSize: 500,
+            pageSize: COCKPIT_PAGE_SIZE,
             startDate: start.toISOString(),
             endDate: end.toISOString(),
           },
         });
-        setStyles(res?.data?.records || []);
+        const records = res?.data?.records || [];
+        setStyles(records);
+        setTruncated((res?.data?.total || 0) > records.length);
       } catch (e) {
         console.error('Load styles failed:', e);
         setLoadError(true);
@@ -162,8 +166,9 @@ const SamplePieChart: React.FC<SamplePieChartProps> = ({ mode = 'sidebar', modul
       avgTime={formatDays(stats.avgDays)}
       segments={segments}
       loading={loading}
-      error={loadError}
-      onRetry={() => setReloadKey((k) => k + 1)}
+        error={loadError}
+        onRetry={() => setReloadKey((k) => k + 1)}
+        truncated={truncated}
     />
   );
 };

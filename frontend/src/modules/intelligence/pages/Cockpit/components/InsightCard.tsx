@@ -75,6 +75,9 @@ const InsightCard: React.FC<InsightCardProps> = ({ mode = 'sidebar' }) => {
   const { dimension } = useTimeDimension();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  // D-934：加载失败态 + 重试键（失败不再静默显示成「暂无预警/系统正常」）
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [brainData, setBrainData] = useState<AiBrainData | null>(null);
   const [insights, setInsights] = useState<InsightItem[]>([]);
   const [actionTasks, setActionTasks] = useState<ActionTask[]>([]);
@@ -84,6 +87,7 @@ const InsightCard: React.FC<InsightCardProps> = ({ mode = 'sidebar' }) => {
   useEffect(() => {
     const loadData = async () => {
       setLoading(true);
+      setLoadError(false);
       try {
         const [brainRes, actionRes] = await Promise.all([
           api.get<{ code: number; data: AiBrainData }>('/intelligence/brain/unified-snapshot'),
@@ -101,12 +105,13 @@ const InsightCard: React.FC<InsightCardProps> = ({ mode = 'sidebar' }) => {
         setInsights(realInsights);
       } catch (e) {
         console.error('Load insight data failed:', e);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
     };
     void loadData();
-  }, [dimension]);
+  }, [dimension, reloadKey]);
 
   useEffect(() => {
     if (mode !== 'stage' || !containerRef.current) return;
@@ -141,6 +146,14 @@ const InsightCard: React.FC<InsightCardProps> = ({ mode = 'sidebar' }) => {
   }, [actionTasks, brainData]);
 
   if (loading) return <div className="insight-card-loading"><BrandLoader size={40} /></div>;
+  if (loadError) {
+    return (
+      <div className="insight-card-loading" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 }}>
+        <div style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>数据加载失败（不是没有数据）</div>
+        <Button size="small" onClick={() => setReloadKey((k) => k + 1)}>重新加载</Button>
+      </div>
+    );
+  }
   if (mode === 'sidebar') {
     return (
       <div className="insight-sidebar">

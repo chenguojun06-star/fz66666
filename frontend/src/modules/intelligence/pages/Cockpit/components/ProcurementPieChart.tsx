@@ -4,6 +4,7 @@ import { useTimeDimension } from '../contexts/TimeDimensionContext';
 import { useStyleLink } from '../contexts/StyleLinkContext';
 import api from '@/utils/api';
 import type { MaterialPurchase } from '@/types/production';
+import { COCKPIT_PAGE_SIZE } from './cockpitConstants';
 import './ProcurementPieChart.css';
 
 const STATUS_STAGES = [
@@ -40,6 +41,7 @@ const ProcurementPieChart: React.FC<ProcurementPieChartProps> = ({ mode = 'sideb
   const [loading, setLoading] = useState(true);
   // D-933：加载失败态 + 重试键（失败不再静默显示成空数据）
   const [loadError, setLoadError] = useState(false);
+  const [truncated, setTruncated] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [purchases, setPurchases] = useState<MaterialPurchase[]>([]);
 
@@ -49,15 +51,17 @@ const ProcurementPieChart: React.FC<ProcurementPieChartProps> = ({ mode = 'sideb
       setLoadError(false);
       try {
         const { start, end } = getDateRange();
-        const res = await api.get<{ code: number; data: { records?: MaterialPurchase[] } }>('/production/purchase/list', {
+        const res = await api.get<{ code: number; data: { records?: MaterialPurchase[]; total?: number } }>('/production/purchase/list', {
           params: { 
             page: 1, 
-            pageSize: 500,
+            pageSize: COCKPIT_PAGE_SIZE,
             startDate: start.toISOString(),
             endDate: end.toISOString(),
           },
         });
-        setPurchases(res?.data?.records || []);
+        const records = res?.data?.records || [];
+        setPurchases(records);
+        setTruncated((res?.data?.total || 0) > records.length);
       } catch (e) {
         console.error('Load purchase data failed:', e);
         setLoadError(true);
@@ -200,6 +204,7 @@ const ProcurementPieChart: React.FC<ProcurementPieChartProps> = ({ mode = 'sideb
         loading={loading}
         error={loadError}
         onRetry={() => setReloadKey((k) => k + 1)}
+        truncated={truncated}
       />
       
       {mode === 'stage' && stats.supplierStats.length > 0 && (

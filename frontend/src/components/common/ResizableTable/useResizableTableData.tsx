@@ -359,17 +359,33 @@ export const useResizableTableData = <T extends object>(params: UseResizableTabl
     );
   }, [finalColumns]);
 
+  // D-935：无固定列（showIndex=false / allowFixedColumns=false）且未显式传 scroll 时，
+  // 按列宽总和提供横向滚动兜底，避免 tableLayout='fixed' 把多列业务表均分压扁。
+  // 阈值以下（多为小弹窗窄表）保持原样，让列自适应铺满容器。
+  const totalColumnWidth = React.useMemo(() => {
+    if (!finalColumns) return 0;
+    const walk = (cols: any[]): number => cols.reduce((sum, col) => {
+      if (Array.isArray(col?.children)) return sum + walk(col.children);
+      const w = typeof col?.width === 'number' && col.width > 0 ? col.width : 100;
+      return sum + w;
+    }, 0);
+    return walk(finalColumns as any[]);
+  }, [finalColumns]);
+
   const mergedScroll = React.useMemo(() => {
     const callerY = typeof scroll === 'object' && scroll !== null ? (scroll as any).y : undefined;
     const base: any = typeof scroll === 'object' && scroll !== null ? { ...scroll } : {};
-    if (!scroll && hasFixedColumn) base.x = 'max-content';
+    if (!scroll) {
+      if (hasFixedColumn) base.x = 'max-content';
+      else if (totalColumnWidth >= 1000) base.x = totalColumnWidth;
+    }
     // U-1：调用方未指定 scroll.y 且处于全高布局时，注入测得的填充高度
     // D-29x：disableFillScrollY=true 时关闭注入，表格按内容自然撑开、无内部上下滚动
     if (!disableFillScrollY && callerY === undefined && fillScrollY !== undefined) {
       base.y = fillScrollY;
     }
     return Object.keys(base).length > 0 ? base : undefined;
-  }, [scroll, hasFixedColumn, fillScrollY, disableFillScrollY]);
+  }, [scroll, hasFixedColumn, totalColumnWidth, fillScrollY, disableFillScrollY]);
 
   const mergedComponents = React.useMemo(() => {
     const baseComponents = typeof components === 'object' && components !== null ? (components as any) : {};
