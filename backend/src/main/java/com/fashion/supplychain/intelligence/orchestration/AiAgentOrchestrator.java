@@ -305,6 +305,10 @@ public class AiAgentOrchestrator {
 
         String keywordHint = extractKeywordDataHint(userMessage);  // 只提取 hint，不直接返回
         String augmentedPageContext = buildAugmentedPageContext(userMessage, pageContext);
+        String historyContext = loadChatHistoryContext();
+        if (historyContext != null && !historyContext.isBlank()) {
+            augmentedPageContext = historyContext + "\n\n" + augmentedPageContext;
+        }
         if (keywordHint != null && !keywordHint.isBlank()) {
             augmentedPageContext = "[关键词识别提示]\n" + keywordHint + "\n\n" + augmentedPageContext;
         }
@@ -677,6 +681,23 @@ public class AiAgentOrchestrator {
      * <p>此前主链路（AiAgentOrchestrator）从未写入历史表，只有 HyperAdvisor 另一条链路在写，
      * 导致用户每次打开小云都是新界面。保存失败只留痕，绝不影响回答主流程。
      */
+    /**
+     * D-937：把 D-871 已落库的主对话历史注入 Prompt，让小云具备跨会话记忆。
+     * 读取失败只留痕、绝不阻断主链路；按 tenantId + chat-{userId} 隔离。
+     */
+    private String loadChatHistoryContext() {
+        if (advisorSessionOrchestrator == null) return "";
+        try {
+            String uid = UserContext.userId();
+            if (uid == null || uid.isBlank()) return "";
+            return advisorSessionOrchestrator.loadSessionContext(
+                    UserContext.tenantId(), advisorSessionOrchestrator.chatSessionId(uid));
+        } catch (Exception e) {
+            log.warn("[AiAgent] 加载会话历史失败（不影响主流程）: {}", e.getMessage());
+            return "";
+        }
+    }
+
     private void persistConversationTurn(String question, String answer) {
         if (advisorSessionOrchestrator == null) return;
         if (answer == null || answer.isBlank()) return;
@@ -849,6 +870,10 @@ public class AiAgentOrchestrator {
 
             // 【v2】keyword hint 注入 augmentedPageContext（之前已经生成过一次，复用）
             String augmentedPageContext = buildAugmentedPageContext(userMessage, pageContext);
+            String historyContext = loadChatHistoryContext();
+            if (historyContext != null && !historyContext.isBlank()) {
+                augmentedPageContext = historyContext + "\n\n" + augmentedPageContext;
+            }
             if (keywordHint != null && !keywordHint.isBlank()) {
                 augmentedPageContext = "[关键词识别提示]\n" + keywordHint + "\n\n" + augmentedPageContext;
             }

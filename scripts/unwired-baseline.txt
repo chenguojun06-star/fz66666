@@ -33,7 +33,6 @@ backend/src/main/java/com/fashion/supplychain/intelligence/helper/PromptVariantH
 backend/src/main/java/com/fashion/supplychain/intelligence/helper/PromptVariantHelper.java::void autoPromoteIfEligible(String segmentName)
 backend/src/main/java/com/fashion/supplychain/intelligence/helper/TextToSqlHelper.java::List<Map<String, Object>> extractData(ResultSet rs)
 backend/src/main/java/com/fashion/supplychain/intelligence/orchestration/AdvisorProfileOrchestrator.java::String buildProfilePrompt(Long tenantId, String userId)
-backend/src/main/java/com/fashion/supplychain/intelligence/orchestration/AdvisorSessionOrchestrator.java::String loadSessionContext(Long tenantId, String sessionId)
 backend/src/main/java/com/fashion/supplychain/intelligence/orchestration/AgentCardService.java::void deregisterAgent(Long tenantId, String agentId)
 backend/src/main/java/com/fashion/supplychain/intelligence/orchestration/AgentCheckpointService.java::void markThreadFailed(Long tenantId, String threadId)
 backend/src/main/java/com/fashion/supplychain/intelligence/orchestration/AgentMemoryService.java::void clearWorkingMemory(Long tenantId, String sessionId)
