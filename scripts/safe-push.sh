@@ -94,8 +94,8 @@ check_sensitive_files() {
       echo -e "  ${RED}[敏感文件]${NC} 暂存区发现: $found"
       bad=1
     fi
-    # 检查本次将要推送的 commit 中是否有
-    found=$(git log --name-only --pretty=format: origin..HEAD 2>/dev/null | grep -E "$p" || true)
+    # 检查本次将要推送的 commit 中是否有（仅查新增/复制/修改，排除删除清理 commit）
+    found=$(git log --name-only --diff-filter=ACM --pretty=format: origin..HEAD 2>/dev/null | grep -E "$p" || true)
     if [[ -n "$found" ]]; then
       echo -e "  ${RED}[敏感文件]${NC} 待推送 commit 发现: $found"
       bad=1
