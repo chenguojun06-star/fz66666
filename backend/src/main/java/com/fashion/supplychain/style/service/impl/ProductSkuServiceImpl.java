@@ -407,7 +407,8 @@ public class ProductSkuServiceImpl extends ServiceImpl<ProductSkuMapper, Product
                     existing.setCostPrice(skuUpdate.getCostPrice());
                     existing.setTagPrice(skuUpdate.getTagPrice());
                     existing.setSalesPrice(skuUpdate.getSalesPrice());
-                    existing.setStockQuantity(skuUpdate.getStockQuantity());
+                    // D-939：库存只能由出入库台账/重算/手工调库存维护，绝不能被款式 SKU 编辑表单覆盖。
+                    // 此前前端保存颜色尺码时带回旧 stockQuantity，后端直接写库，会把已扣的出库库存刷回去。
                     existing.setRemark(skuUpdate.getRemark());
                     existing.setSkuColorImage(skuUpdate.getSkuColorImage());
                     existing.setSortOrder(skuUpdate.getSortOrder() != null ? skuUpdate.getSortOrder() : 0);
@@ -434,7 +435,8 @@ public class ProductSkuServiceImpl extends ServiceImpl<ProductSkuMapper, Product
                 skuUpdate.setStyleId(styleId);
                 skuUpdate.setStyleNo(style.getStyleNo());
                 skuUpdate.setStatus("ENABLED");
-                skuUpdate.setStockQuantity(skuUpdate.getStockQuantity() != null ? skuUpdate.getStockQuantity() : 0);
+                // D-939：新建 SKU 起点库存恒为 0，只认入库台账，不接收表单带来的库存数
+                skuUpdate.setStockQuantity(0);
                 skuUpdate.setManuallyEdited(1);
                 skuUpdate.setSkuMode(style.getSkuMode());
                 skuUpdate.setSortOrder(skuUpdate.getSortOrder() != null ? skuUpdate.getSortOrder() : 0);

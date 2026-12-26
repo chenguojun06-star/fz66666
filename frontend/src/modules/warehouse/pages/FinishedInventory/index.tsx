@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Card, Button, Space, Input, InputNumber, Select, Row, Col, Drawer, Tag } from 'antd';
-import { HistoryOutlined, ScanOutlined, InboxOutlined, DeploymentUnitOutlined } from '@ant-design/icons';
+import { Card, Button, Space, Input, InputNumber, Select, Row, Col, Drawer, Tag, Modal } from 'antd';
+import { HistoryOutlined, ScanOutlined, InboxOutlined, DeploymentUnitOutlined, ReloadOutlined } from '@ant-design/icons';
 import QrcodeOutboundModal from './QrcodeOutboundModal';
 import OutstockRecordTab from './OutstockRecordTab';
 import CustomerInfoSection from './CustomerInfoSection';
@@ -29,6 +29,7 @@ import PersistentTabs from '@/components/common/PersistentTabs';
 import { useFinishedInventoryData } from './hooks/useFinishedInventoryData';
 import { useFinishedInventoryActions } from './hooks/useFinishedInventoryActions';
 import { useSync } from '@/utils/syncManager';
+import { useUser } from '@/utils/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 
 const _FinishedInventory: React.FC = () => {
@@ -41,6 +42,32 @@ const _FinishedInventory: React.FC = () => {
   const [pageLogOpen, setPageLogOpen] = useState(false);
   const [inboundPage, setInboundPage] = useState(1);
   const [inboundPageSize, setInboundPageSize] = useState(20);
+  const [recalculating, setRecalculating] = useState(false);
+  const { isSuperAdmin } = useUser();
+  const { message } = App.useApp();
+
+  // D-939：按「合格入库 − 出库」重算全部 SKU 库存（与后端巡检同口径），修复历史刷回的幽灵库存
+  const handleRecalculateStock = () => {
+    Modal.confirm({
+      title: '重算全部 SKU 库存？',
+      content: '将按「合格入库 − 有效出库」逐商品编码重算库存，冲销记录已排除。建议先确认出入库单据已录入完整。',
+      okText: '确认重算',
+      cancelText: '取消',
+      onOk: async () => {
+        setRecalculating(true);
+        try {
+          const res = await api.post('/internal/maintenance/recalculate-sku-stock');
+          const fixed = res?.data?.fixed ?? res?.data?.data?.fixed;
+          message.success(fixed != null ? `重算完成，修正 ${fixed} 个 SKU` : '重算完成');
+          await loadData(true);
+        } catch (e: any) {
+          message.error(e?.message || '重算库存失败');
+        } finally {
+          setRecalculating(false);
+        }
+      },
+    });
+  };
 
   const { rawDataSource, dataSource, pagedDataSource, totalRecords, loading, smartError, showSmartErrorNotice, searchText, setSearchText, statusValue, setStatusValue, selectedFactoryType, setSelectedFactoryType, factoryTypeOptions, pagination, loadData } = useFinishedInventoryData();
   const [searchParams] = useSearchParams();
@@ -181,7 +208,7 @@ const _FinishedInventory: React.FC = () => {
     <>
       {showSmartErrorNotice && smartError && <Card style={{ marginBottom: 12 }}><SmartErrorNotice error={smartError} onFix={() => { void loadData(); }} /></Card>}
       <Card style={{ marginBottom: 0, border: 'none', boxShadow: 'none', background: 'transparent' }}>
-        <StandardToolbar left={<StandardSearchBar searchValue={searchText} onSearchChange={setSearchText} searchPlaceholder="搜索订单号/款号/商品编码" statusValue={statusValue} onStatusChange={setStatusValue} statusOptions={[{ label: '全部', value: '' }, { label: '有库存', value: 'available' }, { label: '有次品', value: 'defect' }]} />} right={<Space wrap><Select style={{ width: 140 }} placeholder="工厂类型" allowClear value={selectedFactoryType || undefined} onChange={setSelectedFactoryType} options={factoryTypeOptions} /><Button icon={<DeploymentUnitOutlined />} onClick={() => setComboOutboundOpen(true)}>套装出库</Button><Button icon={<InboxOutlined />} onClick={() => setFreeInboundOpen(true)}>无采购单入库</Button><Button icon={<ScanOutlined />} onClick={() => setScanOperationOpen(true)}>扫码出入库</Button><Button icon={<ScanOutlined />} onClick={() => setQrcodeOutboundOpen(true)}>扫码出库</Button><Button icon={<HistoryOutlined />} onClick={() => setPageLogOpen(true)}>操作日志</Button></Space>} />
+        <StandardToolbar left={<StandardSearchBar searchValue={searchText} onSearchChange={setSearchText} searchPlaceholder="搜索订单号/款号/商品编码" statusValue={statusValue} onStatusChange={setStatusValue} statusOptions={[{ label: '全部', value: '' }, { label: '有库存', value: 'available' }, { label: '有次品', value: 'defect' }]} />} right={<Space wrap><Select style={{ width: 140 }} placeholder="工厂类型" allowClear value={selectedFactoryType || undefined} onChange={setSelectedFactoryType} options={factoryTypeOptions} /><Button icon={<DeploymentUnitOutlined />} onClick={() => setComboOutboundOpen(true)}>套装出库</Button><Button icon={<InboxOutlined />} onClick={() => setFreeInboundOpen(true)}>无采购单入库</Button><Button icon={<ScanOutlined />} onClick={() => setScanOperationOpen(true)}>扫码出入库</Button><Button icon={<ScanOutlined />} onClick={() => setQrcodeOutboundOpen(true)}>扫码出库</Button><Button icon={<HistoryOutlined />} onClick={() => setPageLogOpen(true)}>操作日志</Button>{isSuperAdmin ? <Button icon={<ReloadOutlined />} loading={recalculating} onClick={handleRecalculateStock}>重算库存</Button> : null}</Space>} />
       </Card>
       <PageStatCards cards={[{ key: 'total', items: [{ label: '成品总数', value: totalRecords, unit: '款', color: 'var(--color-primary)' }] }, { key: 'available', items: [{ label: '可用库存', value: totalAvailableQty, unit: '件', color: 'var(--color-success)' }] }, { key: 'defect', items: [{ label: '次品数量', value: totalDefectQty, unit: '件', color: 'var(--color-danger)' }] }]} activeKey="" />
       <PersistentTabs paramName="invTab" defaultKey="inventory" style={{ marginTop: 12 }} items={[
