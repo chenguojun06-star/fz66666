@@ -26,6 +26,50 @@ public class StyleSnapshotBackfillRunner implements ApplicationRunner {
 
     private final JdbcTemplate jdbcTemplate;
 
+    /** D-939：与 ProductSkuOrchestrator.recalculateSkuStock 同口径的启动自愈 SQL（排除冲销、次品不进库存） */
+    static final String SQL_STOCK_RECONCILE =
+            "UPDATE t_product_sku sku "
+            + "LEFT JOIN (SELECT sku_code, tenant_id, SUM(IFNULL(qualified_quantity,0)) qin "
+            + "      FROM t_product_warehousing WHERE delete_flag = 0 "
+            + "        AND IFNULL(reversal_status,'') <> 'REVERSED' "
+            + "        AND IFNULL(warehousing_type,'') <> 'reversal' "
+            + "      GROUP BY sku_code, tenant_id) i "
+            + "  ON i.sku_code = sku.sku_code AND i.tenant_id = sku.tenant_id "
+            + "LEFT JOIN (SELECT sku_code, tenant_id, SUM(IFNULL(outstock_quantity,0)) qout "
+            + "      FROM t_product_outstock WHERE delete_flag = 0 "
+            + "        AND IFNULL(reversal_status,'') <> 'REVERSED' "
+            + "      GROUP BY sku_code, tenant_id) o "
+            + "  ON o.sku_code = sku.sku_code AND o.tenant_id = sku.tenant_id "
+            + "SET sku.stock_quantity = GREATEST(0, IFNULL(i.qin,0) - IFNULL(o.qout,0)) "
+            + "WHERE sku.stock_quantity <> GREATEST(0, IFNULL(i.qin,0) - IFNULL(o.qout,0))";
+
+    /** D-939：补建缺失 SKU 时，起点库存同样按「合格入库 − 有效出库」计算 */
+    static final String SQL_CREATE_MISSING_SKU =
+            "INSERT INTO t_product_sku (sku_code, style_id, style_no, color, size, stock_quantity, status, tenant_id, create_time, update_time) "
+            + "SELECT w.sku_code, MAX(s.id), w.style_no, w.color, w.size, "
+            + "       GREATEST(0, w.qin - IFNULL(o.qout,0)), 'ENABLED', w.tenant_id, NOW(), NOW() "
+            + "FROM (SELECT pw.sku_code, pw.tenant_id, MAX(pw.style_no) style_no, "
+            + "             MAX(cb.color) color, MAX(cb.size) size, "
+            + "             SUM(IFNULL(pw.qualified_quantity,0)) qin "
+            + "      FROM t_product_warehousing pw "
+            + "      JOIN t_cutting_bundle cb ON cb.id = pw.cutting_bundle_id "
+            + "      WHERE pw.delete_flag = 0 "
+            + "        AND IFNULL(pw.reversal_status,'') <> 'REVERSED' "
+            + "        AND IFNULL(pw.warehousing_type,'') <> 'reversal' "
+            + "        AND IFNULL(pw.style_no,'') <> '' AND IFNULL(pw.sku_code,'') <> '' "
+            + "        AND IFNULL(cb.color,'') <> '' AND IFNULL(cb.size,'') <> '' "
+            + "      GROUP BY pw.sku_code, pw.tenant_id) w "
+            + "LEFT JOIN (SELECT sku_code, tenant_id, SUM(IFNULL(outstock_quantity,0)) qout "
+            + "      FROM t_product_outstock WHERE delete_flag = 0 "
+            + "        AND IFNULL(reversal_status,'') <> 'REVERSED' "
+            + "      GROUP BY sku_code, tenant_id) o "
+            + "  ON o.sku_code = w.sku_code AND o.tenant_id = w.tenant_id "
+            + "JOIN t_style_info s ON s.style_no = w.style_no AND s.tenant_id = w.tenant_id "
+            + "WHERE NOT EXISTS (SELECT 1 FROM t_product_sku e WHERE e.sku_code = w.sku_code) "
+            + "AND NOT EXISTS (SELECT 1 FROM t_product_sku e2 WHERE e2.style_id = s.id "
+            + "AND e2.color = w.color AND e2.size = w.size AND e2.tenant_id = w.tenant_id) "
+            + "GROUP BY w.sku_code, w.tenant_id, w.style_no, w.color, w.size, w.qin, o.qout";
+
     @Override
     public void run(ApplicationArguments args) {
         Thread worker = new Thread(() -> {
@@ -109,13 +153,12 @@ public class StyleSnapshotBackfillRunner implements ApplicationRunner {
                 + "AND sku.sku_code <> CONCAT(IF(sku.sku_code LIKE 'SKU-%', 'SKU-', ''), "
                 + "TRIM(IFNULL(sku.style_no,'')), TRIM(IFNULL(sku.color,'')), TRIM(IFNULL(sku.size,'')))");
 
-        // 7) D-224：成品库存对账自愈——SKU 库存以成品入库单合计校准（入库成功但 SKU 库存没同步的存量修复）
-        exec("成品库存对账校准",
-                "UPDATE t_product_sku sku "
-                + "JOIN (SELECT sku_code, tenant_id, SUM(IFNULL(warehousing_quantity,0)) qty "
-                + "      FROM t_product_warehousing WHERE delete_flag = 0 GROUP BY sku_code, tenant_id) w "
-                + "ON w.sku_code = sku.sku_code AND w.tenant_id = sku.tenant_id "
-                + "SET sku.stock_quantity = w.qty WHERE sku.stock_quantity <> w.qty");
+        // 7) D-224 / D-939：成品库存对账自愈——必须与 ProductSkuOrchestrator.recalculateSkuStock
+        // 和 DataConsistencyChecker 完全同口径：期望库存 = max(0, 合格入库 − 有效出库)，
+        // 排除已冲销入库/出库，次品不进库存（只取 qualified_quantity，不取 warehousing_quantity）。
+        // 历史缺陷：原实现「入库 warehousing_quantity 合计」完全不减出库，每次后端启动 15 秒后
+        // 把已扣的出库库存全部刷回（2026-10-23 21:30、2026-12-26 15:31 两次线上覆写实证）。
+        exec("成品库存对账校准", SQL_STOCK_RECONCILE);
 
         // 8) D-224c：入库记录有但 SKU 行缺失的自动补建——直接用入库明细行内的款号/颜色/尺码组装
         // （不再依赖编码里的"-"分隔符：D-224b 已把入库编码重建为直拼格式，旧版按横线数>=2 判断的条件永远不成立，
@@ -123,23 +166,7 @@ public class StyleSnapshotBackfillRunner implements ApplicationRunner {
         // 约束防护：style_id NOT NULL → INNER JOIN 款式档案（档案缺失的跳过不建）；
         // uk_sku_code 全局唯一 → 编码任意租户已存在则跳过；uk_style_color_size → 同款同色同码已有行则跳过
         // D-228：同上，color/size 必须 JOIN t_cutting_bundle 取，不能用不存在的 pw.color/pw.size
-        exec("补建缺失成品SKU",
-                "INSERT INTO t_product_sku (sku_code, style_id, style_no, color, size, stock_quantity, status, tenant_id, create_time, update_time) "
-                + "SELECT w.sku_code, MAX(s.id), w.style_no, w.color, w.size, w.qty, 'ENABLED', w.tenant_id, NOW(), NOW() "
-                + "FROM (SELECT pw.sku_code, pw.tenant_id, MAX(pw.style_no) style_no, "
-                + "             MAX(cb.color) color, MAX(cb.size) size, "
-                + "             SUM(IFNULL(pw.warehousing_quantity,0)) qty "
-                + "      FROM t_product_warehousing pw "
-                + "      JOIN t_cutting_bundle cb ON cb.id = pw.cutting_bundle_id "
-                + "      WHERE pw.delete_flag = 0 "
-                + "        AND IFNULL(pw.style_no,'') <> '' AND IFNULL(pw.sku_code,'') <> '' "
-                + "        AND IFNULL(cb.color,'') <> '' AND IFNULL(cb.size,'') <> '' "
-                + "      GROUP BY pw.sku_code, pw.tenant_id) w "
-                + "JOIN t_style_info s ON s.style_no = w.style_no AND s.tenant_id = w.tenant_id "
-                + "WHERE NOT EXISTS (SELECT 1 FROM t_product_sku e WHERE e.sku_code = w.sku_code) "
-                + "AND NOT EXISTS (SELECT 1 FROM t_product_sku e2 WHERE e2.style_id = s.id "
-                + "AND e2.color = w.color AND e2.size = w.size AND e2.tenant_id = w.tenant_id) "
-                + "GROUP BY w.sku_code, w.tenant_id, w.style_no, w.color, w.size, w.qty");
+        exec("补建缺失成品SKU", SQL_CREATE_MISSING_SKU);
 
         // 9) D-277：样衣库存同SKU重复行自愈——手机端入库长期不传 sample_type，入库防重闸门
         // eq(sample_type, null) 生成 `sample_type = NULL` 永不匹配被整体架空 → 同款同色同码插出多行，
