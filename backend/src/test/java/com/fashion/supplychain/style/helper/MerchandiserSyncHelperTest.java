@@ -129,4 +129,18 @@ class MerchandiserSyncHelperTest {
 
         assertEquals(1005L, order.getMerchandiserId());
     }
+
+    @Test
+    @DisplayName("生产订单改名后无唯一匹配：清空旧 merchandiserId，避免错位")
+    void syncProductionOrderClearsStaleIdWhenUnresolved() {
+        stubQuery(Collections.emptyList());
+        ProductionOrder order = new ProductionOrder();
+        order.setTenantId(2L);
+        order.setMerchandiser("新跟单员");
+        order.setMerchandiserId(1005L);
+
+        helper.syncProductionOrder(order);
+
+        assertNull(order.getMerchandiserId());
+    }
 }

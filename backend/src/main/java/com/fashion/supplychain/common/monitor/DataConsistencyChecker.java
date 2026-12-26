@@ -368,14 +368,12 @@ public class DataConsistencyChecker {
     /**
      * D-846：检查「有入库单但库存与库存流水平账不一致」的款。
      *
-     * <p>对账口径必须与前端公式一致：<b>合格入库 = 当前库存 + 出库总量 + 次品</b>
-     * → 期望库存 = 合格入库 − 出库 − 次品。
-     * ⚠️ 首版只比「库存 vs 合格入库」没有扣减出库/次品，会把所有有出货的款
-     * 全部误报（假阳性洪水），本版修正。出库冲销用负数记录，SUM 自然抵消。
+     * <p>对账口径（D-849 定稿）：<b>期望库存 = 合格入库 − 出库</b>（次品不进库存，不参与计算）。
+     * 出库冲销用负数记录，SUM 自然抵消。
      * 排除无入库单的款（由 checkStockWithoutInbound 单独报告，避免重复噪音）。
      */
     private void checkStockVsInboundMismatch(CheckResult result) {
-        log.info("[DataConsistency] 检查库存与入库-出库-次品是否平衡...");
+        log.info("[DataConsistency] 检查库存与合格入库-出库是否平衡...");
         try {
             Long tenantId = com.fashion.supplychain.common.UserContext.tenantId();
             // D-931：不再只查 stock>0 —— 库存为 0 但账不平的款（如报废清零后仍有出库）也要能报出来
@@ -394,6 +392,7 @@ public class DataConsistencyChecker {
                             .eq(ProductOutstock::getDeleteFlag, 0)
                             .eq(tenantId != null, ProductOutstock::getTenantId, tenantId));
 
+            // 定时任务线程中 tenantId 可能为 null，按「租户ID|款号」聚合，防止不同租户同款号互相污染
             Map<String, Integer> inboundByStyle = new HashMap<>();
             Map<String, Integer> defectByStyle = new HashMap<>();
             for (ProductWarehousing w : (inbound == null ? List.<ProductWarehousing>of() : inbound)) {
@@ -401,8 +400,9 @@ public class DataConsistencyChecker {
                 if (sn.isEmpty()) continue;
                 // D-931：已冲销的入库原记录不算有效入库（否则冲销后仍按原量计入）
                 if ("REVERSED".equals(w.getReversalStatus()) || "reversal".equals(w.getWarehousingType())) continue;
-                inboundByStyle.merge(sn, w.getQualifiedQuantity() == null ? 0 : w.getQualifiedQuantity(), Integer::sum);
-                defectByStyle.merge(sn, w.getUnqualifiedQuantity() == null ? 0 : w.getUnqualifiedQuantity(), Integer::sum);
+                String key = (tenantId != null ? tenantId : w.getTenantId()) + "|" + sn;
+                inboundByStyle.merge(key, w.getQualifiedQuantity() == null ? 0 : w.getQualifiedQuantity(), Integer::sum);
+                defectByStyle.merge(key, w.getUnqualifiedQuantity() == null ? 0 : w.getUnqualifiedQuantity(), Integer::sum);
             }
             Map<String, Integer> outByStyle = new HashMap<>();
             for (ProductOutstock o : (outstock == null ? List.<ProductOutstock>of() : outstock)) {
@@ -410,29 +410,35 @@ public class DataConsistencyChecker {
                 if (sn.isEmpty()) continue;
                 // D-931：已冲销原记录不计；冲销红字行（负数）照常计入 → 净额正确
                 if ("REVERSED".equals(o.getReversalStatus())) continue;
-                outByStyle.merge(sn, o.getOutstockQuantity() == null ? 0 : o.getOutstockQuantity(), Integer::sum);
+                String key = (tenantId != null ? tenantId : o.getTenantId()) + "|" + sn;
+                outByStyle.merge(key, o.getOutstockQuantity() == null ? 0 : o.getOutstockQuantity(), Integer::sum);
             }
             Map<String, Integer> stockByStyle = new LinkedHashMap<>();
             for (ProductSku sku : skus) {
                 String sn = sku.getStyleNo() == null ? "" : sku.getStyleNo().trim();
                 if (sn.isEmpty()) continue;
-                stockByStyle.merge(sn, sku.getStockQuantity() == null ? 0 : sku.getStockQuantity(), Integer::sum);
+                String key = (tenantId != null ? tenantId : sku.getTenantId()) + "|" + sn;
+                stockByStyle.merge(key, sku.getStockQuantity() == null ? 0 : sku.getStockQuantity(), Integer::sum);
             }
             // D-931：并集（含库存为 0 的款与仅有出库的款）
             java.util.Set<String> allStyles = new LinkedHashSet<>(stockByStyle.keySet());
             allStyles.addAll(outByStyle.keySet());
             List<String> diffs = new ArrayList<>();
-            for (String sn : allStyles) {
-                Integer in = inboundByStyle.get(sn);
+            for (String key : allStyles) {
+                Integer in = inboundByStyle.get(key);
                 if (in == null) continue;              // 无单款由另一检查报告
-                int stock = stockByStyle.getOrDefault(sn, 0);
-                int out = outByStyle.getOrDefault(sn, 0);
+                int stock = stockByStyle.getOrDefault(key, 0);
+                int out = outByStyle.getOrDefault(key, 0);
                 // D-849：次品不进库存（入库只加合格数），期望 = 合格入库 − 出库。
                 // 若再减次品，会把「历史库存误含次品」的款误判成差两倍。
                 int expected = Math.max(0, in - out);
                 if (expected != stock) {
-                    int defect = defectByStyle.getOrDefault(sn, 0);
-                    diffs.add(sn + "(库存" + stock + "≠期望" + expected
+                    int defect = defectByStyle.getOrDefault(key, 0);
+                    int sep = key.indexOf('|');
+                    String label = tenantId != null
+                            ? key.substring(sep + 1)
+                            : "[T" + key.substring(0, sep) + "]" + key.substring(sep + 1);
+                    diffs.add(label + "(库存" + stock + "≠期望" + expected
                             + "：入库" + in + "-出库" + out + (defect > 0 ? "，次品" + defect + "单列" : "") + ")");
                 }
             }

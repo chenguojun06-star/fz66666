@@ -659,7 +659,7 @@ public class ProductSkuOrchestrator {
                 d.put("outstock", outTotal);
                 d.put("defect", defectTotal);
                 details.add(d);
-                log.info("[ProductSkuOrchestrator] SKU库存修正: {} {} {} {} {} -> {}（入库{}-出库{}-次品{}）",
+                log.info("[ProductSkuOrchestrator] SKU库存修正: {} {} {} {} {} -> {}（合格入库{}-出库{}，次品{}不参与）",
                         sku.getSkuCode(), sku.getStyleNo(), sku.getColor(), sku.getSize(),
                         oldStock, expectedStock, inboundTotal, outTotal, defectTotal);
             } else {
