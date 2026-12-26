@@ -1,6 +1,5 @@
 package com.fashion.supplychain.style.helper;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fashion.supplychain.production.entity.ProductionOrder;
 import com.fashion.supplychain.style.entity.StyleInfo;
 import com.fashion.supplychain.system.entity.User;
@@ -12,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * D-938：跟单员姓名 ↔ userId 双写同步器。
+ * D-938：跟单员姓名 → userId 双写同步器（姓名为展示源，ID 由同租户唯一匹配解析）。
  *
  * <p>历史数据全链路按姓名传递（StyleInfo.orderType / ProductionOrder.merchandiser），
  * 直接切 ID 会打断打印、历史单据和前端展示。本组件在保存链路中保持「姓名 + ID」双写：
@@ -54,23 +53,6 @@ public class MerchandiserSyncHelper {
         }
     }
 
-    /** 按 ID 反查同租户用户姓名；失败返回 null */
-    public String resolveNameByUserId(Long tenantId, Long userId) {
-        if (tenantId == null || userId == null || userService == null) return null;
-        try {
-            User user = userService.getOne(new LambdaQueryWrapper<User>()
-                    .eq(User::getTenantId, tenantId)
-                    .eq(User::getId, userId)
-                    .last("LIMIT 1"), false);
-            if (user == null) return null;
-            return StringUtils.hasText(user.getName()) ? user.getName() : user.getUsername();
-        } catch (Exception e) {
-            log.warn("[MerchandiserSync] 按ID解析姓名失败（不影响保存）: tenantId={}, userId={}, err={}",
-                    tenantId, userId, e.getMessage());
-            return null;
-        }
-    }
-
     /** 款式保存前双写：姓名列不变，同步 merchandiserId */
     public void syncStyle(StyleInfo style, StyleInfo existing) {
         if (style == null) return;
@@ -108,6 +90,9 @@ public class MerchandiserSyncHelper {
         Long resolved = resolveUserIdByName(order.getTenantId(), name);
         if (resolved != null) {
             order.setMerchandiserId(resolved);
+        } else {
+            // 姓名变更但无唯一匹配/存在同名歧义时必须清空旧 ID，避免把新姓名与旧人员的 userId 错位绑定
+            order.setMerchandiserId(null);
         }
     }
 }
