@@ -1,5 +1,6 @@
 package com.fashion.supplychain.style.service.impl;
 
+import com.fashion.supplychain.common.UserContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fashion.supplychain.production.mapper.ProductionOrderMapper;
 import com.fashion.supplychain.style.entity.ProductSku;
@@ -9,6 +10,7 @@ import com.fashion.supplychain.style.mapper.StyleInfoMapper;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,7 +53,14 @@ class ProductSkuServiceImplStockGuardTest {
 
     @BeforeEach
     void setUp() {
+        // 全量测试同 JVM 下其它用例可能遗留 UserContext ThreadLocal，不清会导致 tenantId 校验跳过本用例
+        UserContext.clear();
         ReflectionTestUtils.setField(service, "baseMapper", productSkuMapper);
+    }
+
+    @AfterEach
+    void tearDown() {
+        UserContext.clear();
     }
 
     @Test
