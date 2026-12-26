@@ -5104,7 +5104,7 @@ chip 可见人群对齐，否则"看得到点不进"。
 
 ## D-774：D-772 三个遗留数据问题的数据库核实与最优解（2026-10-09）
 
-**上下文**：用户要求直接进云端数据库核实 D-772 遗留的 3 个问题并实施最优解。SSH 查询（新密码 `Fz666MySQL@2026`，`--default-character-set=utf8mb4` 防乱码）。
+**上下文**：用户要求直接进云端数据库核实 D-772 遗留的 3 个问题并实施最优解。SSH 查询（密码从容器 `env MYSQL_ROOT_PASSWORD` 读取，`--default-character-set=utf8mb4` 防乱码）。
 
 **核实结论与决策**：
 1. **completed_quantity 与 progress 不同步 → 修代码，不回填数据**。全库 32 单在产仅 7 单 completed=0 且 progress>0；租户 2 两单（PO20260828173814 / PO20260901172615，均 80%）在 `t_product_warehousing` **0 行入库记录**、工序扫码 300/840 件 → completed=0 是真实的（口径=入库合格→包装→原值，天然滞后工序进度）。真 bug 是 `SelfHealingOrchestrator.repairProgressConsistency` 用 completed/total 反推进度、`|expected-current|>10` 双向改写，每 6 小时（DataConsistencyPatrolJob）会把未入库订单的正确进度清零 → 改为 **completed=0 跳过 + 仅 expected>currentProgress 才上调**（入库数只作进度下界）。

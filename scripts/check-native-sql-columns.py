@@ -107,10 +107,10 @@ def read_pending():
 def refresh():
     cmd = ["ssh", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=no",
            "ubuntu@106.55.12.216",
-           "docker exec lighthouse-mysql-1 mysql -uroot -pFz666MySQL@2026 "
-           "fashion_supplychain -N -e \"SELECT CONCAT(table_name, '.', column_name) "
-           "FROM information_schema.columns WHERE table_schema='fashion_supplychain' "
-           "ORDER BY table_name, ordinal_position;\""]
+           "docker exec lighthouse-mysql-1 sh -c 'mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" "
+           "fashion_supplychain -N -e \"SELECT CONCAT(table_name, '\''.'\'', column_name) "
+           "FROM information_schema.columns WHERE table_schema='\''fashion_supplychain'\'' "
+           "ORDER BY table_name, ordinal_position;\"'"]
     out = subprocess.run(cmd, capture_output=True, text=True)
     if out.returncode != 0:
         print("✗ 连不上生产库，快照未更新：", out.stderr.strip()[:200])

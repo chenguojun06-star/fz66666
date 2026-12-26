@@ -169,7 +169,7 @@
 
 ## ✅ D-774 D-772 三个遗留数据问题的数据库核实与最优解（2026-10-09，已推送 184fe5d62）
 
-**数据库核实**（SSH 云端 MySQL，密码已变更为 `Fz666MySQL@2026`，查询需 `--default-character-set=utf8mb4`）：
+**数据库核实**（SSH 云端 MySQL，密码从容器 `env MYSQL_ROOT_PASSWORD` 读取，查询需 `--default-character-set=utf8mb4`）：
 - ① 全库 32 单在产仅 7 单 completed=0&progress>0；租户 2 两单 80% 进度的订单 `t_product_warehousing` **0 行入库**，工序扫码 300/840 件 → completed=0 是真实的，**禁止回填数据**
 - ② 生产部/生产部1 是 `t_organization_unit` DEPARTMENT 节点（非 t_factory 行），近 14 天活跃扫码（2000/1200、840/1140 件）→ capacitySource="real" 真实扫码优于配置值
 - ③ `fillHistoricalEvaluation` 已算出真实扫码合格率存入 qualityScore 且先于 calculateMatchScore 执行，但 calcQualityScore 未使用
